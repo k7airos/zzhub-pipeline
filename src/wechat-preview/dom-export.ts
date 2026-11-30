@@ -19,12 +19,20 @@ export class DomExportError extends Error {
   }
 }
 
-/** 环境变量优先，未设置时使用 Chrome，保持现有部署行为。 */
-export function resolveArticleExportEngine(env: Record<string, string | undefined> = process.env): ArticleExportEngine {
-  const value = env.PIPELINE_ARTICLE_EXPORT_ENGINE?.trim().toLowerCase();
+/** 显式参数优先，其次环境变量，未设置时使用 Chrome，保持现有部署行为。 */
+export function resolveArticleExportEngine(
+  env: Record<string, string | undefined> = process.env,
+  override?: string,
+): ArticleExportEngine {
+  const raw = override !== undefined ? override : env.PIPELINE_ARTICLE_EXPORT_ENGINE;
+  const value = raw?.trim().toLowerCase();
   if (!value || value === "chrome") return "chrome";
   if (value === "dom") return "dom";
-  throw new Error(`PIPELINE_ARTICLE_EXPORT_ENGINE must be chrome or dom, got ${value}`);
+  throw new Error(
+    override !== undefined
+      ? `--engine must be chrome or dom, got ${value}`
+      : `PIPELINE_ARTICLE_EXPORT_ENGINE must be chrome or dom, got ${value}`,
+  );
 }
 
 async function readLimited(stream: ReadableStream<Uint8Array>, limit: number, onExceeded: () => void): Promise<{ text: string; exceeded: boolean }> {

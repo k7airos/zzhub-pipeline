@@ -1,6 +1,6 @@
 {
   "name": "@akairos/pipeline",
-  "version": "0.24.1",
+  "version": "0.25.0",
   "type": "module",
   "license": "MIT",
   "bin": {
@@ -22,7 +22,6 @@
     "dev": "bun run src/cli.ts",
     "build": "bun run scripts/build.ts",
     "build:npm": "bun run scripts/build-npm.ts",
-    "build:wechat-preview": "vite build --config vite.wechat-preview.config.ts",
     "test": "bun test",
     "typecheck": "bun x tsc --noEmit",
     "release:patch": "changelogen --release --patch --push",
@@ -30,9 +29,9 @@
     "release:major": "changelogen --release --major --push"
   },
   "dependencies": {
-    "@akairos/milkdown-article-plugins": "^0.1.6",
-    "@akairos/myno": "0.4.7",
-    "@akairos/typeset-studio": "0.4.0",
+    "@akairos/milkdown-article-plugins": "^0.1.8",
+    "@akairos/myno": "0.4.8",
+    "@akairos/typeset-studio": "0.5.1",
     "@chenglou/pretext": "0.0.8",
     "@happy-dom/global-registrator": "21.0.3",
     "happy-dom": "21.0.3",
@@ -46,14 +45,9 @@
     "cos-nodejs-sdk-v5": "^2.15.4"
   },
   "devDependencies": {
-    "@milkdown/crepe": "^7.21.2",
-    "@milkdown/kit": "^7.21.2",
     "@types/bun": "latest",
     "@types/pngjs": "^6.0.5",
     "changelogen": "^0.6.2",
-    "juice": "11.1.1",
-    "remark-highlight-mark": "^1.4.0",
-    "typescript": "^5.7.0",
-    "vite": "^7.1.10"
+    "typescript": "^5.7.0"
   }
 }

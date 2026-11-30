@@ -29,10 +29,10 @@ import {
 import { renderDashboardHtml, renderFailedEntryHtml } from "./ui";
 import { buildWechatPreviewShell, resolveWechatArticleTheme, rewriteRelativeImagePaths } from "../index";
 import { getPluginDocs } from "@akairos/milkdown-article-plugins";
-import { readArticleTheme } from "../../article-theme";
+import { readArticleTheme, validateArticleThemeCss } from "../../article-theme";
 import { PipelineConfigSchema, WechatExportThemeOverridesSchema, WechatStructureOverridesSchema } from "../../schema/config";
 import { loadConfig, saveConfig, getPipelineConfigPath, resolveConfigRelativePath } from "../../config";
-import { DIST_DIR, WECHAT_PREVIEW_DIR } from "../../runtime-paths";
+import { WECHAT_PREVIEW_DIR } from "../../runtime-paths";
 import { resolveMarkdownRenderer } from "../../adapter-loader";
 import type { MarkdownStudioAssets } from "../../adapter-types";
 import type { PreviewRegisterInput } from "./types";
@@ -108,9 +108,8 @@ export async function startPreviewServer(
     clearServerLock();
   }
 
-  // 工作台与导出使用同一个插件；没有工作台能力时给出明确提示。
+  // 工作台与导出使用同一个渲染插件（默认使用内置 @akairos/myno/adapter）。
   const pluginConfig = loadConfig();
-  const externalMarkdown = Boolean(pluginConfig.plugins.markdownRenderer);
   let studioAssets: Promise<MarkdownStudioAssets | undefined> | undefined;
   /** 按需加载工作台，故障插件不影响预览登记和历史页面。 */
   function getStudio() {
@@ -123,7 +122,6 @@ export async function startPreviewServer(
   /** 插件静态资源独立挂载，真实路径也必须留在插件资源目录内。 */
   async function studioFile(name: string): Promise<string | null> {
     try {
-      if (!externalMarkdown) return null;
       const studioRoot = (await getStudio())?.root;
       if (!studioRoot) return null;
       const target = await realpath(resolve(studioRoot, name));
@@ -222,8 +220,10 @@ export async function startPreviewServer(
           const buf = readLocalFile(resolved.path);
           return new Response(new Uint8Array(buf), {
             headers: {
-              "content-type": guessContentType(resolved.path),
+              "content-type": resolved.contentType,
               "cache-control": "private, max-age=60",
+              "content-security-policy": "default-src 'none'; sandbox",
+              "x-content-type-options": "nosniff",
             },
           });
         } catch (error) {
@@ -300,6 +300,34 @@ export async function startPreviewServer(
         if (!parsed.success) return json({ error: parsed.error.message }, 400);
         const body = parsed.data;
 
+        const exportThemeStrings: Record<string, string> = {};
+        for (const [k, v] of Object.entries(body.exportTheme ?? {})) {
+          if (typeof v === "string") exportThemeStrings[k] = v;
+        }
+        try {
+          validateArticleThemeCss(
+            {
+              schemaVersion: 1,
+              engineVersion: 1,
+              id: "studio-save",
+              name: "studio-save",
+              version: "1.0.0",
+              description: "",
+              stylesheet: "article.css",
+              sample: "example.md",
+              preview: "preview.html",
+              license: "LICENSE.txt",
+              assets: [],
+              editorVars: body.editorVars ?? {},
+              exportTheme: exportThemeStrings,
+              structure: { numberedHeadings: false, headingLabel: "", quoteLabel: "", headerImage: null },
+            },
+            body.customCss ?? "",
+          );
+        } catch (err) {
+          return json({ error: err instanceof Error ? err.message : String(err) }, 400);
+        }
+
         const config = loadConfig();
         const accountKey = body.account ?? config.wx.defaultAccount;
         if (!Object.hasOwn(config.wx.accounts, accountKey)) return json({ error: "account not found" }, 404);
@@ -346,28 +374,19 @@ export async function startPreviewServer(
       }
 
       if (pathname === "/studio" || pathname === "/studio/" || pathname === "/studio/index.html") {
-        if (externalMarkdown) {
-          let studio: MarkdownStudioAssets | undefined;
-          try { studio = await getStudio(); }
-          catch (error) { return json({ error: error instanceof Error ? error.message : String(error) }, 500); }
-          if (!studio) return html("<h1>当前 Markdown 渲染插件未提供 Studio 工作台。</h1>", 404);
-          const entry = await studioFile(studio.entry);
-          if (!entry) return html("<h1>插件 Studio 入口不存在或超出资源目录。</h1>", 500);
-          // 相对资源按插件入口解析，统一放入命名空间且保留页面导航链接。
-          return html(readFileSync(entry, "utf8").replace(/<(?:script|link)\b[^>]*>/g,
-            tag => tag.replace(/\b(src|href)=(["'])([^"']+)\2/g, (attribute, name, quote, value: string) => {
-              if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(value)) return attribute;
-              const asset = new URL(value, `http://studio/${studio.entry}`);
-              return `${name}=${quote}/studio-assets${asset.pathname}${asset.search}${quote}`;
-            })));
-        }
-        const studioHtmlPath = join(DIST_DIR, "src/wechat-preview/browser/studio/studio.html");
-        const fallbackPath = join(DIST_DIR, "studio.html");
-        const targetHtmlPath = existsSync(studioHtmlPath) ? studioHtmlPath : fallbackPath;
-        if (existsSync(targetHtmlPath)) {
-          return html(readFileSync(targetHtmlPath, "utf-8"));
-        }
-        return html("<h1>Studio not built. Run bun run build:wechat-preview first.</h1>", 500);
+        let studio: MarkdownStudioAssets | undefined;
+        try { studio = await getStudio(); }
+        catch (error) { return json({ error: error instanceof Error ? error.message : String(error) }, 500); }
+        if (!studio) return html("<h1>当前 Markdown 渲染插件未提供 Studio 工作台。</h1>", 404);
+        const entry = await studioFile(studio.entry);
+        if (!entry) return html("<h1>插件 Studio 入口不存在或超出资源目录。</h1>", 500);
+        // 相对资源按插件入口解析，统一放入命名空间且保留页面导航链接。
+        return html(readFileSync(entry, "utf8").replace(/<(?:script|link)\b[^>]*>/g,
+          tag => tag.replace(/\b(src|href)=(["'])([^"']+)\2/g, (attribute, name, quote, value: string) => {
+            if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(value)) return attribute;
+            const asset = new URL(value, `http://studio/${studio.entry}`);
+            return `${name}=${quote}/studio-assets${asset.pathname}${asset.search}${quote}`;
+          })));
       }
 
       if (pathname.startsWith("/studio-assets/")) {
@@ -379,30 +398,6 @@ export async function startPreviewServer(
         return new Response(new Uint8Array(readFileSync(target)), {
           headers: { "content-type": guessContentType(target), "cache-control": "no-cache" },
         });
-      }
-
-      if (pathname === "/studio.js" || pathname === "/editor-export.js") {
-        const filePath = join(DIST_DIR, pathname.slice(1));
-        if (existsSync(filePath)) {
-          return new Response(readFileSync(filePath), {
-            headers: {
-              "content-type": "application/javascript; charset=utf-8",
-              "cache-control": "no-cache",
-            },
-          });
-        }
-      }
-
-      if (pathname.startsWith("/assets/")) {
-        const filePath = join(DIST_DIR, pathname.slice(1));
-        if (existsSync(filePath)) {
-          return new Response(readFileSync(filePath), {
-            headers: {
-              "content-type": guessContentType(filePath),
-              "cache-control": "public, max-age=3600",
-            },
-          });
-        }
       }
 
       if (pathname === "/" || pathname === "/index.html") {

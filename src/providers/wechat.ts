@@ -1,9 +1,10 @@
-import { existsSync, readFileSync } from "fs";
-import { basename, extname } from "path";
+import { existsSync, readFileSync, realpathSync, statSync } from "fs";
+import { basename, extname, resolve, sep } from "path";
 import { createHash } from "node:crypto";
 import { imageSize } from "image-size";
 import { PipelineConfig, WxAccountConfig } from "../config";
 import { reportProgress } from "../monitor/recorder";
+import { fetchBoundedWithSsrfGuard } from "../net/ssrf";
 
 const TOKEN_PATH = "/api/v1/wx/cgi-bin/token";
 const MATERIAL_PATH = "/api/v1/wx/cgi-bin/material/add_material";
@@ -137,6 +138,8 @@ interface BaseWechatPublishInput {
   idempotencyKey?: string;
   nezusBaseUrl?: string | null;
   nezusPat?: string | null;
+  /** 允许读取本地图片文件的根目录列表；设置后会用 realpathSync 做包含校验。 */
+  allowedRoots?: string[];
 }
 
 export interface WechatDraftInput extends BaseWechatPublishInput {
@@ -337,17 +340,22 @@ class WxServiceHttpError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }
 
+function redactErrorExcerpt(text: string, maxLength = 300): string {
+  return text
+    .replace(/Bearer\s+[^\s"',}]+/gi, "Bearer [redacted]")
+    .replace(/(["']?(?:access_token|token|pat|appSecret|secret|TmpSecretKey|TmpSecretId|SessionToken)["']?\s*[:=]\s*)["']?[^\s"'&,}]+["']?/gi, "$1[redacted]")
+    .slice(0, maxLength);
+}
+
 function serviceError(response: Response, payload: unknown, mutating: boolean): Error {
   const detail = asRecord(payload);
   const code = String(asRecord(detail.data).code || "WX_SERVICE_ERROR").replace(/[^A-Z0-9_]/g, "").slice(0, 80);
   if (mutating && response.status >= 500 && !code.startsWith("WX_")) return unknownResult();
   if (mutating && response.status >= 500 && code === "WX_SERVICE_ERROR") return unknownResult();
-  const message = String(detail.statusMessage || detail.message || "发布服务请求失败")
-    .replace(/Bearer\s+[^\s"',}]+/gi, "Bearer [redacted]")
-    .replace(/(["']?(?:access_token|token|pat|appSecret|secret)["']?\s*[:=]\s*)["']?[^\s"'&,}]+["']?/gi, "$1[redacted]");
+  const message = redactErrorExcerpt(String(detail.statusMessage || detail.message || "发布服务请求失败"));
   const requestId = response.headers.get("x-request-id") || String(detail.requestId || "");
   const trace = /^[a-zA-Z0-9_-]{1,100}$/.test(requestId) ? ` [request ${requestId}]` : "";
-  return new WxServiceHttpError(response.status, `API request failed with status ${response.status}: ${code}: ${message.slice(0, 300)}${trace}`);
+  return new WxServiceHttpError(response.status, `API request failed with status ${response.status}: ${code}: ${message}${trace}`);
 }
 
 function unknownResult(): Error {
@@ -492,9 +500,31 @@ async function fetchAccessToken(runtime: WxRuntimeConfig, timeout: number): Prom
   return accessToken;
 }
 
+interface PhotoResolveOptions {
+  allowedRoots?: string[];
+  explicitPhotos?: boolean;
+}
+
+function isCloudWorkerContext(): boolean {
+  return process.env.ZZHUB_PIPELINE_WORKER_BUDGET === "1";
+}
+
+function isWithinAllowedRoots(realFilePath: string, allowedRoots: string[]): boolean {
+  return allowedRoots.some((root) => {
+    let realRoot: string;
+    try {
+      realRoot = realpathSync(root);
+    } catch {
+      realRoot = resolve(root);
+    }
+    return realFilePath === realRoot || realFilePath.startsWith(`${realRoot}${sep}`);
+  });
+}
+
 async function resolvePhotoPayload(
   photoUrl: string,
   index: number,
+  options: PhotoResolveOptions = {},
 ): Promise<{ blob: Blob; filename: string }> {
   if (photoUrl.startsWith("data:")) {
     const matches = photoUrl.match(/^data:([^;]+);base64,(.+)$/);
@@ -518,42 +548,37 @@ async function resolvePhotoPayload(
 
   if (photoUrl.startsWith("http://") || photoUrl.startsWith("https://")) {
     const safeUrl = photoUrl.includes(" ") ? photoUrl.replace(/ /g, "%20") : photoUrl;
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), IMAGE_DOWNLOAD_TIMEOUT);
-    try {
-      const response = await fetch(safeUrl, { signal: controller.signal });
-      if (!response.ok) {
-        throw new Error(`Failed to download image: HTTP ${response.status}`);
-      }
-      const contentType = (response.headers.get("content-type") || "")
-        .split(";", 1)[0]
-        ?.trim()
-        .toLowerCase();
-      if (!contentType || !IMAGE_EXTENSIONS.has(contentType)) {
-        throw new Error(`Downloaded resource is not a supported image: ${contentType || "unknown type"}`);
-      }
-      const buffer = await readResponseBodyWithLimit(response, MAX_IMAGE_BYTES);
-      return {
-        blob: new Blob([buffer], { type: contentType }),
-        filename: resolveFilenameFromUrl(photoUrl, contentType, index),
-      };
-    } finally {
-      clearTimeout(timeoutId);
+    const fetched = await fetchBoundedWithSsrfGuard(safeUrl, {
+      maxBytes: MAX_IMAGE_BYTES,
+      timeoutMs: IMAGE_DOWNLOAD_TIMEOUT,
+    });
+    const contentType = fetched.contentType;
+    if (!contentType || !IMAGE_EXTENSIONS.has(contentType)) {
+      throw new Error(`Downloaded resource is not a supported image: ${contentType || "unknown type"}`);
     }
+    return {
+      blob: new Blob([new Uint8Array(fetched.bytes)], { type: contentType }),
+      filename: resolveFilenameFromUrl(photoUrl, contentType, index),
+    };
+  }
+
+  if (isCloudWorkerContext() && !options.explicitPhotos) {
+    throw new Error("Local file image paths are not allowed in cloud-worker mode unless explicitPhotos is enabled");
   }
 
   if (photoUrl.startsWith("file://")) {
     const safeUrl = photoUrl.replace(/ /g, "%20");
     const url = new URL(safeUrl);
-    return resolveFilePayload(decodeURIComponent(url.pathname), index);
+    return resolveFilePayload(decodeURIComponent(url.pathname), index, options);
   }
 
-  return resolveFilePayload(photoUrl, index);
+  return resolveFilePayload(photoUrl, index, options);
 }
 
 function resolveFilePayload(
   filePath: string,
   index: number,
+  options: PhotoResolveOptions = {},
 ): { blob: Blob; filename: string } {
   // Detect HTML fragments incorrectly extracted as image URLs (defense-in-depth)
   if (filePath.startsWith("<") && (filePath.includes("style=") || filePath.includes("</") || filePath.includes("/>"))) {
@@ -566,17 +591,28 @@ function resolveFilePayload(
   if (!existsSync(filePath)) {
     throw new Error(`File not found: ${filePath}`);
   }
-  const ext = extname(filePath).toLowerCase();
+  const realPath = realpathSync(filePath);
+  if (options.allowedRoots && options.allowedRoots.length > 0 && !isWithinAllowedRoots(realPath, options.allowedRoots)) {
+    throw new Error(`Local image path escapes allowed roots: ${filePath}`);
+  }
+  const ext = extname(realPath).toLowerCase();
   const contentType = EXTENSION_CONTENT_TYPES.get(ext);
   if (!contentType) {
     throw new Error(`Unsupported local image type: ${ext || "no extension"}`);
   }
-  const buffer = readFileSync(filePath);
+  const stat = statSync(realPath);
+  if (!stat.isFile()) {
+    throw new Error(`Local image path is not a file: ${filePath}`);
+  }
+  if (stat.size > MAX_IMAGE_BYTES) {
+    throw new Error(`Image exceeds ${MAX_IMAGE_BYTES} byte limit: ${filePath}`);
+  }
+  const buffer = readFileSync(realPath);
   if (buffer.byteLength > MAX_IMAGE_BYTES) {
     throw new Error(`Image exceeds ${MAX_IMAGE_BYTES} byte limit: ${filePath}`);
   }
   const extension = IMAGE_EXTENSIONS.get(contentType.toLowerCase()) || ext.replace(".", "") || "jpg";
-  const baseName = basename(filePath, ext) || `image_${index + 1}`;
+  const baseName = basename(realPath, ext) || `image_${index + 1}`;
   return {
     blob: new Blob([buffer], { type: contentType }),
     filename: ext ? `${baseName}${ext}` : `${baseName}.${extension}`,
@@ -607,6 +643,7 @@ async function uploadPhotos(
   accessToken: string,
   photos: string[],
   timeout: number,
+  options: PhotoResolveOptions = {},
 ): Promise<UploadResult> {
   const uploadedMedia: UploadedMedia[] = [];
   const imageUrlMap: Record<string, string> = {};
@@ -619,7 +656,7 @@ async function uploadPhotos(
     }
 
     reportProgress({ stage: "publish.upload", message: "正在上传微信图片", current: index, total: photos.length, unit: "files" });
-    const payload = await resolvePhotoPayload(photoUrl, index);
+    const payload = await resolvePhotoPayload(photoUrl, index, options);
     if (index === 0) {
       try {
         // 直接读取待上传的封面字节，远程、Data URL 与本地图片共用。
@@ -652,7 +689,7 @@ async function uploadPhotos(
     const mediaId = result.data?.media_id || result.media_id;
     const wxUrl = result.data?.url || result.url || "";
     if (!mediaId) {
-      throw new Error(`Upload API error: No media_id in response. Raw: ${JSON.stringify(result)}`);
+      throw new Error(`Upload API error: No media_id in response. Raw: ${redactErrorExcerpt(JSON.stringify(result))}`);
     }
 
     uploadedMedia.push({
@@ -711,7 +748,10 @@ export async function createWechatDraft(input: WechatDraftInput): Promise<Record
   const uploadTimeout = resolveTimeout(UPLOAD_TIMEOUT, runtime.timeout, input.timeout);
   const draftTimeout = resolveTimeout(DRAFT_TIMEOUT, runtime.timeout, input.timeout);
   const accessToken = await fetchAccessToken(runtime, tokenTimeout);
-  const uploadResult = await uploadPhotos(runtime, accessToken, finalPhotos, uploadTimeout);
+  const uploadResult = await uploadPhotos(runtime, accessToken, finalPhotos, uploadTimeout, {
+    allowedRoots: input.allowedRoots,
+    explicitPhotos: input.explicitPhotos,
+  });
   const replacedHtml = replaceImageUrls(input.html, uploadResult.imageUrlMap);
 
   const cropParams = uploadResult.coverCrop ?? {};
@@ -799,7 +839,10 @@ export async function createWechatNewspic(input: WechatNewspicInput): Promise<Re
   const uploadTimeout = resolveTimeout(UPLOAD_TIMEOUT, runtime.timeout, input.timeout);
   const draftTimeout = resolveTimeout(DRAFT_TIMEOUT, runtime.timeout, input.timeout);
   const accessToken = await fetchAccessToken(runtime, tokenTimeout);
-  const uploadResult = await uploadPhotos(runtime, accessToken, finalPhotos, uploadTimeout);
+  const uploadResult = await uploadPhotos(runtime, accessToken, finalPhotos, uploadTimeout, {
+    allowedRoots: input.allowedRoots,
+    explicitPhotos: input.explicitPhotos,
+  });
 
   const imageInfo = {
     image_list: uploadResult.uploadedMedia

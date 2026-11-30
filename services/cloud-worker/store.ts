@@ -119,7 +119,7 @@ export class JobStore {
   }
 
   async persist(): Promise<void> {
-    this.writeChain = this.writeChain.then(async () => {
+    const next = this.writeChain.catch(() => {}).then(async () => {
       await mkdir(dirname(this.filePath), { recursive: true });
       const temporaryPath = `${this.filePath}.${process.pid}.tmp`;
       await writeFile(temporaryPath, `${JSON.stringify({ jobs: [...this.jobs.values()] }, null, 2)}\n`, {
@@ -128,7 +128,8 @@ export class JobStore {
       });
       await rename(temporaryPath, this.filePath);
     });
-    return this.writeChain;
+    this.writeChain = next.catch(() => {});
+    return next;
   }
 }
 
@@ -169,7 +170,7 @@ export class AccountStore {
   }
 
   async persist(): Promise<void> {
-    this.writeChain = this.writeChain.then(async () => {
+    const next = this.writeChain.catch(() => {}).then(async () => {
       await mkdir(dirname(this.filePath), { recursive: true });
       const temporaryPath = `${this.filePath}.${process.pid}.tmp`;
       await writeFile(temporaryPath, `${JSON.stringify({ accounts: [...this.accounts.values()] }, null, 2)}\n`, {
@@ -178,7 +179,8 @@ export class AccountStore {
       });
       await rename(temporaryPath, this.filePath);
     });
-    return this.writeChain;
+    this.writeChain = next.catch(() => {});
+    return next;
   }
 }
 

@@ -1,5 +1,6 @@
+import { existsSync, realpathSync } from "fs";
 import { mkdir, readFile, writeFile } from "fs/promises";
-import { dirname, isAbsolute, join, relative, resolve } from "path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "path";
 import { PipelineConfig, ResolvedWorkspacePaths } from "../config";
 import { spawnSync } from "../spawn";
 import { reportProgress } from "../monitor/recorder";
@@ -18,9 +19,16 @@ const LOCAL_IMAGE_RE = /!\[([^\]]*)\]\((?![a-zA-Z][a-zA-Z0-9+.-]*:|\/\/)(?:<([^>
 
 export function extractLocalImagePaths(content: string, assetPath: string): Map<string, string> {
   const pathMap = new Map<string, string>();
+  const assetRoot = resolve(assetPath);
+  let realAssetRoot = assetRoot;
+  try {
+    realAssetRoot = realpathSync(assetRoot);
+  } catch {
+    // Directory may not exist in dry/unit contexts; fall back to lexical root.
+  }
+
   for (const match of content.matchAll(LOCAL_IMAGE_RE)) {
     const rawPath = (match[2] ?? match[3] ?? "").trim();
-    const assetRoot = resolve(assetPath);
     const absolutePath = resolve(assetRoot, rawPath);
     const relativePath = relative(assetRoot, absolutePath);
     if (
@@ -30,7 +38,15 @@ export function extractLocalImagePaths(content: string, assetPath: string): Map<
     ) {
       throw new Error(`Local blog image escapes asset directory: ${rawPath}`);
     }
-    pathMap.set(rawPath, absolutePath);
+    let finalPath = absolutePath;
+    if (existsSync(absolutePath)) {
+      const realTarget = realpathSync(absolutePath);
+      if (realTarget !== realAssetRoot && !realTarget.startsWith(`${realAssetRoot}${sep}`)) {
+        throw new Error(`Local blog image escapes asset directory: ${rawPath}`);
+      }
+      finalPath = realTarget;
+    }
+    pathMap.set(rawPath, finalPath);
   }
   return pathMap;
 }
@@ -131,15 +147,15 @@ export async function publishBlogRoute({
   );
 
   const lines = ["---"];
-  lines.push(`title: "${state.metadata.title.replace(/"/g, '\\"')}"`);
+  lines.push(`title: ${JSON.stringify(state.metadata.title)}`);
   lines.push(`date: ${state.metadata.date}`);
   if (state.metadata.description) {
-    lines.push(`description: "${state.metadata.description.replace(/"/g, '\\"')}"`);
+    lines.push(`description: ${JSON.stringify(state.metadata.description)}`);
   }
   if (state.metadata.tags.length > 0) {
     lines.push("tags:");
     for (const tag of state.metadata.tags) {
-      lines.push(`  - ${tag}`);
+      lines.push(`  - ${JSON.stringify(tag)}`);
     }
   }
   lines.push("author: Kairos");

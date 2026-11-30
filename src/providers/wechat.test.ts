@@ -48,7 +48,7 @@ describe("cover crop", () => {
       drafts.push(await request.json());
       return Response.json({ media_id: "draft-id" });
     } });
-    const overrides = { ZZHUB_WX_BASE_URL: `http://127.0.0.1:${relay.port}`, ZZCLUB_PAT: "test-pat", WX_APPID: "test-app", WX_APPSECRET: "test-secret" };
+    const overrides = { ZZHUB_WX_BASE_URL: `http://127.0.0.1:${relay.port}`, ZZCLUB_PAT: "test-pat", WX_APPID: "test-app", WX_APPSECRET: "test-secret", ZZHUB_ALLOW_PRIVATE_IMAGE_URLS: "1" };
     const previous = Object.fromEntries(Object.keys(overrides).map(key => [key, process.env[key]]));
     Object.assign(process.env, overrides);
     try {

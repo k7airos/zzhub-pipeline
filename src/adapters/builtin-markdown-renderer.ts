@@ -1,10 +1,9 @@
 /**
- * Built-in markdown renderer adapter — wraps wechat-preview (exportMarkdownToWechatHtml).
- *
- * Implements MarkdownRenderPlugin interface. This is the default adapter used
- * when no user-provided plugin is configured.
+ * Built-in markdown renderer adapter — delegates browser/studio assets to
+ * @akairos/myno/adapter while Pipeline owns Chrome/happy-dom execution.
  */
 
+import mynoAdapter from "@akairos/myno/adapter";
 import { exportMarkdownToWechatHtml } from "../wechat-preview";
 import { findChrome } from "../imgx/runtime";
 import { resolveArticleExportEngine } from "../wechat-preview/dom-export";
@@ -13,6 +12,7 @@ import type {
   MarkdownRenderPlugin,
   MarkdownRenderInput,
   MarkdownRenderOutput,
+  MarkdownStudioAssets,
   PipelinePluginDoctorCheck,
 } from "../adapter-types";
 
@@ -21,9 +21,10 @@ export const builtinMarkdownRenderer: MarkdownRenderPlugin = {
   version: "1.0.0",
 
   async doctor(): Promise<PipelinePluginDoctorCheck[]> {
-    const checks: PipelinePluginDoctorCheck[] = [];
+    const checks: PipelinePluginDoctorCheck[] = await mynoAdapter.doctor();
     if (resolveArticleExportEngine() === "dom") {
-      return [{ name: "chrome", ok: true, message: "not required (PIPELINE_ARTICLE_EXPORT_ENGINE=dom)" }];
+      checks.push({ name: "chrome", ok: true, message: "not required (PIPELINE_ARTICLE_EXPORT_ENGINE=dom)" });
+      return checks;
     }
 
     // Check Chrome/Chromium
@@ -47,7 +48,12 @@ export const builtinMarkdownRenderer: MarkdownRenderPlugin = {
     return checks;
   },
 
+  async studio(): Promise<MarkdownStudioAssets> {
+    return mynoAdapter.studio();
+  },
+
   async render(input: MarkdownRenderInput): Promise<MarkdownRenderOutput> {
+    const browser = await mynoAdapter.browser();
     notifyProgress(input.onProgress, { stage: "render.html", message: "正在导出微信 HTML" });
     const result = await exportMarkdownToWechatHtml({
       markdownPath: input.markdownPath,
@@ -60,6 +66,8 @@ export const builtinMarkdownRenderer: MarkdownRenderPlugin = {
       themeOverrides: input.themeOverrides,
       timeoutMs: input.timeoutMs,
       debugDir: input.debugDir ?? undefined,
+      browserScriptPath: browser.scriptPath,
+      engine: input.engine,
     });
     notifyProgress(input.onProgress, { stage: "render.html", message: "微信 HTML 导出完成", current: 1, total: 1, unit: "files" });
 
@@ -74,6 +82,7 @@ export const builtinMarkdownRenderer: MarkdownRenderPlugin = {
       bundleStale: result.bundleStale,
       debugDir: result.debugDir,
       semanticHtml: result.semanticHtml,
+      engine: result.engine,
     };
   },
 };

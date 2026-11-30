@@ -117,11 +117,6 @@ const wpTemplatesSrc = join(PACKAGE_ROOT, "src/wechat-preview/assets/templates")
 const wpTemplatesDest = join(ASSETS_DIR, "wechat-preview/assets/templates");
 copyDir(wpTemplatesSrc, wpTemplatesDest, "wechat-preview/templates");
 
-// wechat-preview browser-dist (pre-built Vite bundle)
-const wpDistSrc = join(PACKAGE_ROOT, "src/wechat-preview/assets/browser-dist");
-const wpDistDest = join(ASSETS_DIR, "wechat-preview/assets/browser-dist");
-copyDir(wpDistSrc, wpDistDest, "wechat-preview/browser-dist");
-
 // @chenglou/pretext (loaded by Chrome as ES module via file:// URL)
 const pretextSrc = join(PACKAGE_ROOT, "node_modules/@chenglou/pretext/dist");
 const pretextDest = join(outDir, "node_modules/@chenglou/pretext/dist");

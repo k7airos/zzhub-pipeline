@@ -80,15 +80,6 @@ export const WECHAT_PREVIEW_DIR = join(_root, _isDistMode ? "assets/wechat-previ
 /** wechat-preview template */
 export const TEMPLATE_PATH = join(WECHAT_PREVIEW_DIR, "assets/templates/export-shell.html");
 
-/** wechat-preview browser-dist directory */
-export const DIST_DIR = join(WECHAT_PREVIEW_DIR, "assets/browser-dist");
-
-/** wechat-preview Vite manifest */
-export const MANIFEST_PATH = join(DIST_DIR, ".vite/manifest.json");
-
-/** Vite config path (dev only) */
-export const VITE_CONFIG_PATH = join(PACKAGE_ROOT, "vite.wechat-preview.config.ts");
-
 /** @chenglou/pretext layout.js path */
 export const PRETEXT_MODULE_PATH = join(PACKAGE_ROOT, "node_modules/@chenglou/pretext/dist/layout.js");
 

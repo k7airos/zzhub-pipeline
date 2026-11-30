@@ -12,7 +12,7 @@ Web / App / 桌面端 → 业务后端 → 私有 Worker → Pipeline CLI → �
 
 Worker 是 [Pipeline](../../README.md) 仓库中的部署组件，不是独立 npm 包。现有应用消费方包括 Nezus 后端；其他后端可按本文 HTTP 契约接入，无需依赖该应用。正文可通过 [myno](https://github.com/k7airos/myno) 排版，封面与贴图可通过 [Typeset Studio](https://github.com/k7airos/typeset-studio) 渲染，均由 Pipeline 配置选择。
 
-Pipeline 0.23.0 固定安装 myno 0.4.1，并从 myno 复用正文 CSS。完整 myno 排版配置示例：
+Pipeline 0.25.0 固定安装 myno 0.4.8 与 Typeset Studio 0.5.1，内置渲染器直接复用 myno 预构建导出资源与正文 CSS，不再需要 `build:wechat-preview`。如需显式配置插件示例：
 
 ```json
 {
@@ -36,7 +36,7 @@ Pipeline 0.23.0 固定安装 myno 0.4.1，并从 myno 复用正文 CSS。完整 
 }
 ```
 
-`wx.baseUrl` 不能直接指向微信官方 API；中转服务需实现 `/api/v1/wx/*` 契约，详见[账号与外部服务](../../README.md#微信账号与外部服务)。账号凭据通过下文的账号接口写入，配置文件还可保存排版、Logo 等默认值。
+`wx.baseUrl` 不能直接指向微信官方 API；中转服务需实现 `/api/v1/wx/*` 契约，详见[配置微信和外部服务](../../README.md#配置微信和外部服务)。账号凭据通过下文的账号接口写入，配置文件还可保存排版、Logo 等默认值。
 
 在仓库根目录运行（替换配置路径，令牌由调用后端安全保存）：
 

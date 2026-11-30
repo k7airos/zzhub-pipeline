@@ -33,7 +33,7 @@ Options:
   --export     Print full config as JSON (secrets redacted; use --raw to show all)
   --import     Path to a JSON file to merge into current config
   --schema     Print JSON Schema (--key render | render.cover | render.branding)
-  --raw        Show secrets unredacted (use with --export)
+  --raw        Show secrets unredacted (use with --export or --key)
 
 Examples:
   zzhub-pipeline config --key wx.defaultAccount
@@ -122,14 +122,17 @@ Examples:
   const value = optionalArg(parsed, "value");
   const forceJson = flagArg(parsed, "json");
 
+  const raw = flagArg(parsed, "raw");
+
   if (!key) {
     printResult(configSummary(config), renderConfig);
     return;
   }
 
   if (value === undefined) {
-    const currentValue = getConfigValue(config, key);
-    const redactedValue = redactConfigValue(key, currentValue);
+    const effectiveConfig = raw ? config : redactConfig(config);
+    const currentValue = getConfigValue(effectiveConfig, key);
+    const redactedValue = raw ? currentValue : redactConfigValue(key, currentValue);
     if (forceJson || typeof currentValue !== "string") {
       printResult({ key, value: redactedValue }, forceJson ? data => JSON.stringify(data, null, 2) : renderConfig);
       return;
@@ -140,8 +143,10 @@ Examples:
 
   const nextConfig = setConfigValue(config, key, value);
   saveConfig(nextConfig);
+  const effectiveNextConfig = raw ? nextConfig : redactConfig(nextConfig);
+  const nextValue = getConfigValue(effectiveNextConfig, key);
   printResult(
-    { key, value: redactConfigValue(key, getConfigValue(nextConfig, key)) },
+    { key, value: raw ? nextValue : redactConfigValue(key, nextValue) },
     renderConfig,
   );
 }

@@ -1,6 +1,6 @@
 # 离线正文模板
 
-> 本文以 Pipeline `0.19.0` 为基线；`article-theme`、独立 JSON 和 myno 插件均已随 npm 版本提供。升级旧版本后，可用 `zzp --help` 和 `zzp wechat-export --help` 核对命令。
+> 本文以 Pipeline `0.25.0` 为基线；`article-theme`（含 `--presets`/`--schema`/`--init`/`--path`）、独立 JSON 和内置 myno 渲染器均已随 npm 版本提供。升级旧版本后，可用 `zzp --help`、`zzp article-theme --help` 和 `zzp wechat-export --help` 核对命令。
 
 Pipeline 保持 MIT 开源。正文排版、本地模板包、customCss 和渲染插件不要求登录或会员。付费模板由各作者单独交付、单独授权，不包含在此仓库或 npm 包中。
 

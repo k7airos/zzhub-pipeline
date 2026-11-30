@@ -1,9 +1,0 @@
-/*
- * Thin re-export for tooling that still points at browser/editor-export.css.
- * Canonical source: package @akairos/myno (article.css).
- *
- * The Vite export entry imports the package directly (?raw does not resolve
- * @import). Do not add rules here.
- */
-
-@import "@akairos/myno/article.css";

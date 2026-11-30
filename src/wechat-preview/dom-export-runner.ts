@@ -6,9 +6,12 @@
  * 不读取布局。全局 DOM 只在本进程注册，结果以 JSON 写到 stdout。
  */
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { realpathSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { dirname, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { imageSize } from "image-size";
+import { fetchBoundedWithSsrfGuard } from "../net/ssrf";
 
 interface RunnerInput {
   scriptPath: string;
@@ -50,6 +53,20 @@ GlobalRegistrator.register({
   },
 });
 
+function resolveAllowedBaseDir(baseUrl: string): string {
+  const parsed = new URL(baseUrl);
+  if (parsed.protocol !== "file:") {
+    throw new Error(`不支持的基准地址：${parsed.protocol}`);
+  }
+  const rawPath = fileURLToPath(parsed);
+  const dirPath = baseUrl.endsWith("/") ? rawPath : dirname(rawPath);
+  try {
+    return realpathSync(dirPath);
+  } catch {
+    return resolve(dirPath);
+  }
+}
+
 async function imageBytes(src: string): Promise<Uint8Array> {
   if (src.startsWith("data:")) {
     const comma = src.indexOf(",");
@@ -59,15 +76,24 @@ async function imageBytes(src: string): Promise<Uint8Array> {
     return meta.endsWith(";base64") ? Buffer.from(data, "base64") : Buffer.from(data, "utf8");
   }
   if (/^https?:/i.test(src)) {
-    const response = await nativeFetch(src, { signal: AbortSignal.timeout(REMOTE_IMAGE_TIMEOUT_MS) });
-    if (!response.ok) throw new Error(`图片请求失败：HTTP ${response.status}`);
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    if (bytes.byteLength > MAX_IMAGE_BYTES) throw new Error("图片超过 50 MiB");
-    return bytes;
+    const fetched = await fetchBoundedWithSsrfGuard(src, {
+      maxBytes: MAX_IMAGE_BYTES,
+      timeoutMs: REMOTE_IMAGE_TIMEOUT_MS,
+      fetchImpl: nativeFetch,
+    });
+    return fetched.bytes;
   }
   const url = new URL(src, input.baseUrl);
   if (url.protocol !== "file:") throw new Error(`不支持的图片地址：${url.protocol}`);
-  return readFile(fileURLToPath(url));
+  const allowedBaseDir = resolveAllowedBaseDir(input.baseUrl);
+  const targetRealPath = realpathSync(fileURLToPath(url));
+  if (targetRealPath !== allowedBaseDir && !targetRealPath.startsWith(`${allowedBaseDir}${sep}`)) {
+    throw new Error("本地图片路径超出文章目录");
+  }
+  const stat = statSync(targetRealPath);
+  if (!stat.isFile()) throw new Error("本地图片路径不是普通文件");
+  if (stat.size > MAX_IMAGE_BYTES) throw new Error("图片超过 50 MiB");
+  return readFile(targetRealPath);
 }
 
 // happy-dom 不解码图片；按真实字节读取原始尺寸，语义与 Chrome 的 decode() 一致。

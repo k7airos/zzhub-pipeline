@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { resolveImageRenderer, resolveMarkdownRenderer, runPluginDoctorChecks } from "./adapter-loader";
@@ -236,3 +236,64 @@ test("wechat-export CLI returns a clear failure instead of crashing or hanging o
     expect(stderr).not.toContain("unhandled");
   }
 }, 15_000);
+
+test("Studio switches subprocess cwd to studioRoot when public/fonts exists there and anchors relative caller paths", async () => {
+  const studioRoot = join(directory, "studio");
+  const dataDir = join(studioRoot, "data");
+  await mkdir(join(studioRoot, "public", "fonts"), { recursive: true });
+  await mkdir(dataDir, { recursive: true });
+
+  const pluginPath = join(directory, "studio-cwd.mjs");
+  await writeFile(pluginPath, `
+    export default {
+      name: "typeset-studio",
+      async doctor() { return [{ name: "cwd", ok: true, message: process.cwd() }]; },
+      async render(input) {
+        return {
+          assets: [],
+          pageCount: 1,
+          pages: [{
+            page: 1,
+            imageCount: 0,
+            imageSources: [
+              process.cwd(),
+              input.outputDir,
+              input.bodyImages?.[0]?.path || "",
+              input.accountVisualParams?.fallbackIcon || "",
+              input.templateImageOverrides?.cover?.badge || "",
+              input.state?.route?.account_visual_params?.fallback_icon || "",
+            ],
+          }],
+        };
+      },
+    };
+  `);
+
+  const config = PipelineConfigSchema.parse({
+    plugins: { imageRenderer: { module: pluginPath, options: { dataDir } } },
+  });
+  const plugin = await resolveImageRenderer(config);
+  const doctorChecks = await plugin.doctor!();
+  expect(doctorChecks[0].message).toBe(await realpath(studioRoot));
+
+  const base = input();
+  base.state.route.account_visual_params = { footer: "", bg: "", highlight: "", fallback_icon: "relative-state-icon.png" };
+  const request = {
+    ...base,
+    outputDir: "relative-out",
+    bodyImages: [{ marker: "[[IMG_1]]", path: "relative-body.png" }],
+    accountVisualParams: { fallbackIcon: "relative-icon.png" },
+    templateImageOverrides: { cover: { badge: "./relative-badge.png" } },
+  };
+  const output = await plugin.render(request);
+  expect(output.pages[0].imageSources).toEqual([
+    await realpath(studioRoot),
+    resolve("relative-out"),
+    resolve("relative-body.png"),
+    resolve("relative-icon.png"),
+    resolve("./relative-badge.png"),
+    resolve("relative-state-icon.png"),
+  ]);
+  expect(request.outputDir).toBe("relative-out");
+  expect(request.state.route.account_visual_params?.fallback_icon).toBe("relative-state-icon.png");
+});

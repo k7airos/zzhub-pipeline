@@ -4,13 +4,14 @@ import { tmpdir } from "os";
 import { dirname, join } from "path";
 import { fileURLToPath, pathToFileURL } from "url";
 import { PNG } from "pngjs";
+import mynoAdapter from "@akairos/myno/adapter";
+import { getWechatPreviewTheme } from "@akairos/myno/style-config";
 import { findChrome } from "../imgx/runtime";
 import { dumpReadyHtml } from "../imgx/chrome-render";
-import { DIST_DIR, TEMPLATE_PATH } from "../runtime-paths";
+import { TEMPLATE_PATH } from "../runtime-paths";
 import { replaceImageUrls } from "../providers/wechat";
 import { exportMarkdownToWechatHtml, extractRenderResult } from "./index";
 import { PipelineConfigSchema } from "../schema/config";
-import { getWechatPreviewTheme } from "./themes";
 
 const fixturePath = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -67,9 +68,10 @@ describe("semantic WeChat HTML export", () => {
   }, 30_000);
 
   test.skipIf(findChrome() === null)("Studio saves and resets the same style and ignores stale renders", async () => {
-    const studio = await readFile(join(DIST_DIR, "src/wechat-preview/browser/studio/studio.html"), "utf8");
+    const studioAssets = await mynoAdapter.studio();
+    const studio = await readFile(join(studioAssets.root, studioAssets.entry), "utf8");
     const theme = getWechatPreviewTheme("default");
-    const html = studio.replace('src="/studio.js"', `src="${pathToFileURL(join(DIST_DIR, "studio.js")).href}"`)
+    const html = studio.replace('src="/studio.js"', `src="${pathToFileURL(join(studioAssets.root, "studio.js")).href}"`)
       .replace("<head>", `<head><script>
 window.fetch = async (url, options) => {
   if (String(url).includes('save-config')) {

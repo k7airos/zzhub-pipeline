@@ -12,7 +12,7 @@ import { PNG } from "pngjs";
 import mynoAdapter from "@akairos/myno/adapter";
 import { findChrome } from "../imgx/runtime";
 import { dumpReadyHtml } from "../imgx/chrome-render";
-import { SYNTAX_CATEGORIES } from "./browser/studio/syntax-presets";
+import { SYNTAX_CATEGORIES } from "@akairos/myno/style-config";
 import { exportMarkdownToWechatHtml, type ExportMarkdownToWechatHtmlInput } from "./index";
 
 const chromePath = findChrome();

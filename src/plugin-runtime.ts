@@ -55,12 +55,43 @@ const ProgressSchema = z.object({
 });
 
 /** 外部插件独立执行；父进程可终止同步死循环、异常退出和永不结束的 Promise。 */
+const SAFE_PLUGIN_ENV_KEYS = new Set([
+  "PATH",
+  "HOME",
+  "TMPDIR",
+  "TEMP",
+  "TMP",
+  "USER",
+  "LANG",
+  "LC_ALL",
+  "TZ",
+  "NODE_ENV",
+  "BUN_BIN",
+  "CHROME_PATH",
+]);
+const SAFE_PLUGIN_ENV_PREFIX_RE = /^(?:TYPESET_|ZZHUB_PIPELINE_|PIPELINE_ARTICLE_EXPORT_)/;
+
+function buildPluginEnv(extra?: Record<string, string>): Record<string, string> {
+  const filtered: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value === undefined) continue;
+    if (SAFE_PLUGIN_ENV_KEYS.has(key) || SAFE_PLUGIN_ENV_PREFIX_RE.test(key)) {
+      filtered[key] = value;
+    }
+  }
+  return {
+    ...filtered,
+    ...extra,
+    ZZHUB_PIPELINE_MONITOR: "0",
+  };
+}
+
 export async function runExternalPlugin<T>(
   specifier: string,
   action: "describe" | "doctor" | "render" | "studio" | "browser",
   schema: z.ZodType<T>,
   input?: Record<string, unknown>,
-  configuration: { options?: Record<string, unknown>; environment?: Record<string, string> } = {},
+  configuration: { options?: Record<string, unknown>; environment?: Record<string, string>; cwd?: string } = {},
   onProgress?: (progress: MonitorProgress) => void,
   defaultTimeoutMs = action === "render" ? 120_000 : 10_000,
 ): Promise<T> {
@@ -89,8 +120,9 @@ export async function runExternalPlugin<T>(
       };
       child = Bun.spawn({
         cmd: [resolveBunBinary(), runner], stdin: "ignore", stdout: "ignore", stderr: "pipe",
+        ...(configuration.cwd ? { cwd: configuration.cwd } : {}),
         detached: process.platform !== "win32",
-        env: { ...process.env, ...configuration.environment, ZZHUB_PIPELINE_MONITOR: "0" },
+        env: buildPluginEnv(configuration.environment),
         ipc(message, processHandle) {
           if (settled || !message || typeof message !== "object") return;
           try {

@@ -1,8 +1,6 @@
 import {
   runRenderArticleCli,
-  runRenderAsciiPortraitCli,
   runRenderCardCli,
-  runRenderXLikePostsCli,
 } from "../imgx";
 import { ensureFonts } from "../runtime-paths";
 
@@ -10,9 +8,7 @@ type ImgxHandler = (args: string[]) => unknown;
 
 const IMGX_COMMANDS: Record<string, ImgxHandler> = {
   "render-article": runRenderArticleCli,
-  "render-ascii-portrait": runRenderAsciiPortraitCli,
   "render-card": runRenderCardCli,
-  "render-x-like-posts": runRenderXLikePostsCli,
 };
 
 export async function imgxCommand(args: string[]): Promise<void> {
@@ -51,10 +47,8 @@ function printUsage(): void {
       "Usage: zzhub-pipeline imgx <subcommand> [options]",
       "",
       "Subcommands:",
-      "  render-card            Render poster-3-4 / wechat-cover-split / tips-3-4",
-      "  render-article         Render longform-3-4 article pages",
-      "  render-ascii-portrait  Render ascii portrait posters",
-      "  render-x-like-posts    Render X-like posts cards",
+      "  render-card     Render poster-3-4 / wechat-cover-split / tips-3-4",
+      "  render-article  Render longform-3-4 article pages",
     ].join("\n"),
   );
 }

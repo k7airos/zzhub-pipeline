@@ -17,6 +17,7 @@ import { resolveArticleExportEngine } from "../../src/wechat-preview/dom-export"
 
 // 正文最多 2 MiB，另预留一张 1 MiB JPEG 的 base64 与模板 JSON。
 const maxJobRequestBytes = 4_500_000;
+const maxControlRequestBytes = 64 * 1024;
 
 const host = process.env.PIPELINE_WORKER_HOST?.trim() || "127.0.0.1";
 const port = Number(process.env.PIPELINE_WORKER_PORT || "18887");
@@ -43,9 +44,21 @@ function bearerMatches(request: Request): boolean {
   const token = process.env.PIPELINE_WORKER_TOKEN?.trim();
   if (!token)
     return false;
-  const actual = Buffer.from(request.headers.get("authorization") || "");
-  const expected = Buffer.from(`Bearer ${token}`);
-  return actual.length === expected.length && timingSafeEqual(actual, expected);
+  const actualHash = createHash("sha256").update(request.headers.get("authorization") || "").digest();
+  const expectedHash = createHash("sha256").update(`Bearer ${token}`).digest();
+  return timingSafeEqual(actualHash, expectedHash);
+}
+
+async function readControlJson(request: Request): Promise<{ ok: true; data: any } | { ok: false; response: Response }> {
+  const contentLength = Number(request.headers.get("content-length") || "0");
+  if (Number.isFinite(contentLength) && contentLength > maxControlRequestBytes) {
+    return { ok: false, response: json({ error: "request body too large" }, 413) };
+  }
+  const text = await request.text();
+  if (Buffer.byteLength(text, "utf8") > maxControlRequestBytes) {
+    return { ok: false, response: json({ error: "request body too large" }, 413) };
+  }
+  return { ok: true, data: JSON.parse(text) };
 }
 
 async function publicJob(job: StoredCloudJob): Promise<Record<string, unknown>> {
@@ -181,8 +194,10 @@ async function drain(): Promise<void> {
     while (queue.length > 0) {
       const id = queue.shift()!;
       const job = store.get(id);
-      if (!job || job.status !== "queued")
+      if (!job || job.status !== "queued") {
+        capacity.releaseJob(id);
         continue;
+      }
       job.status = "running";
       runningJobId = job.id;
       job.startedAt = new Date().toISOString();
@@ -270,6 +285,7 @@ async function main(): Promise<void> {
         if (discardMatch && request.method === "POST") {
           // 放弃只减少工作量，维护模式下同样允许；检查与修改在同一同步段内完成，与确认互斥。
           const job = store.get(discardMatch[1]!);
+          if (job?.pruned) return json({ error: "job_pruned" }, 410);
           if (!job?.input.articleSnapshot) return json({ error: "preview_job_not_found" }, 404);
           if (isClosedPreview(job)) return json(await publicJob(job), 200);
           if (job.publicationRequested) return json({ error: "preview_already_confirmed" }, 409);
@@ -281,8 +297,11 @@ async function main(): Promise<void> {
         const confirmMatch = url.pathname.match(/^\/v1\/jobs\/([^/]+)\/publish$/);
         if (confirmMatch && request.method === "POST") {
           const job = store.get(confirmMatch[1]!);
+          if (job?.pruned) return json({ error: "job_pruned" }, 410);
           if (!job?.input.articleSnapshot) return json({ error: "preview_job_not_found" }, 404);
-          const confirmation = await request.json();
+          const parsedBody = await readControlJson(request);
+          if (!parsedBody.ok) return parsedBody.response;
+          const confirmation = parsedBody.data;
           if (confirmation?.snapshotHash !== job.result?.snapshotHash || confirmation?.artifactManifestHash !== job.result?.artifactManifestHash) return json({ error: "preview_hash_conflict" }, 409);
           if (job.publicationRequested) return json(await publicJob(job), 200);
           if (maintenance) return json({ error: "worker_maintenance" }, 503);
@@ -307,7 +326,9 @@ async function main(): Promise<void> {
           return json(await publicJob(job), 202);
         }
         if (url.pathname === "/v1/maintenance" && request.method === "PUT") {
-          const input = await request.json();
+          const parsedBody = await readControlJson(request);
+          if (!parsedBody.ok) return parsedBody.response;
+          const input = parsedBody.data;
           if (typeof input?.enabled !== "boolean") return json({ error: "enabled must be a boolean" }, 400);
           const temporary = `${maintenanceFile}.tmp`;
           await writeFile(temporary, JSON.stringify(input.enabled), { mode: 0o600 });
@@ -318,7 +339,9 @@ async function main(): Promise<void> {
         const accountMatch = url.pathname.match(/^\/v1\/accounts\/([^/]+)$/);
         if (accountMatch && request.method === "PUT") {
           await capacity.checkPhase();
-          const input = validateAccount(await request.json(), accountMatch[1]);
+          const parsedBody = await readControlJson(request);
+          if (!parsedBody.ok) return parsedBody.response;
+          const input = validateAccount(parsedBody.data, accountMatch[1]);
           await accounts.set({ ...input, updatedAt: new Date().toISOString() });
           return json({ account: input.account, status: "active" });
         }

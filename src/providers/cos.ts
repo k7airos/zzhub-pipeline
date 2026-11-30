@@ -47,6 +47,13 @@ interface StsApiResponse {
   };
 }
 
+function redactCosError(text: string): string {
+  return text
+    .replace(/Bearer\s+[^\s"',}]+/gi, "Bearer [redacted]")
+    .replace(/(["']?(?:TmpSecretKey|TmpSecretId|SessionToken|access_token|token|pat|appSecret|secret)["']?\s*[:=]\s*)["']?[^\s"'&,}]+["']?/gi, "$1[redacted]")
+    .slice(0, 300);
+}
+
 async function requestJson(
   url: string,
   options: { method: string; headers: Record<string, string>; body?: unknown },
@@ -63,7 +70,7 @@ async function requestJson(
     });
     const text = await response.text();
     if (!response.ok) {
-      throw new Error(`COS STS request failed: HTTP ${response.status} — ${text}`);
+      throw new Error(`COS STS request failed: HTTP ${response.status} — ${redactCosError(text)}`);
     }
     return text ? JSON.parse(text) : {};
   } finally {

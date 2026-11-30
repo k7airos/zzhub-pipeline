@@ -27,6 +27,7 @@ import { findTask, getTaskByStatePath } from "../task-manager";
 interface PublishHandoffInput {
   cover_theme?: string | null;
   article_theme?: string | null;
+  existing_draft_media_id?: string | null;
   content_form: ContentForm;
   body_path: string;
   target_account: string;
@@ -40,6 +41,7 @@ type WorkflowHandoffMode = "new" | "resume";
 interface WorkflowHandoffInput {
   cover_theme?: string | null;
   article_theme?: string | null;
+  existing_draft_media_id?: string | null;
   mode?: WorkflowHandoffMode;
   state_path?: string;
   run_id?: string;
@@ -58,6 +60,7 @@ interface WorkflowHandoffInput {
 interface ResolvedWorkflowHandoff {
   cover_theme?: string | null;
   article_theme?: string | null;
+  existing_draft_media_id?: string | null;
   source: "publish_handoff" | "workflow_handoff";
   mode: WorkflowHandoffMode;
   state_path?: string;
@@ -172,6 +175,7 @@ function parsePublishHandoff(raw: unknown): ResolvedWorkflowHandoff {
     source: "publish_handoff",
     article_theme: input.article_theme === null ? null : cleanString(input.article_theme, "article_theme"),
     cover_theme: input.cover_theme === null ? null : cleanString(input.cover_theme, "publish_handoff.cover_theme"),
+    existing_draft_media_id: input.existing_draft_media_id === null ? null : cleanString(input.existing_draft_media_id, "publish_handoff.existing_draft_media_id"),
     mode: "new",
     content_form: contentForm,
     body_path: bodyPath,
@@ -205,6 +209,7 @@ function parseWorkflowHandoff(raw: unknown): ResolvedWorkflowHandoff {
     source: "workflow_handoff",
     article_theme: input.article_theme === null ? null : cleanString(input.article_theme, "article_theme"),
     cover_theme: input.cover_theme === null ? null : cleanString(input.cover_theme, "workflow_handoff.cover_theme"),
+    existing_draft_media_id: input.existing_draft_media_id === null ? null : cleanString(input.existing_draft_media_id, "workflow_handoff.existing_draft_media_id"),
     mode,
     state_path: cleanString(input.state_path, "workflow_handoff.state_path"),
     run_id: cleanString(input.run_id, "workflow_handoff.run_id"),
@@ -332,6 +337,7 @@ async function applyHandoffToState(
   const targets: Target[] = state.intent.targets.length > 0 ? state.intent.targets : ["wechat"];
   let restartFromPrepare = false;
   if (handoff.article_theme !== undefined) state.intent.article_theme = handoff.article_theme ? resolve(handoff.article_theme) : null;
+  if (handoff.existing_draft_media_id !== undefined) state.intent.existing_draft_media_id = handoff.existing_draft_media_id;
   const themeChanged = handoff.cover_theme !== undefined && handoff.cover_theme !== state.intent.cover_theme;
   if (themeChanged) {
     resolveCoverTheme(loadConfig().render.cover, "poster-3-4", handoff.target_account ?? state.route.account, handoff.cover_theme);
@@ -510,6 +516,7 @@ Options:
       review_policy: state.handoff.review_policy,
       body_attached: Boolean(state.source_body_path),
       materials_attached: Boolean(state.handoff.source_materials_path),
+      ...(state.intent.existing_draft_media_id ? { existing_draft_media_id: state.intent.existing_draft_media_id } : {}),
     },
     ...task,
   });

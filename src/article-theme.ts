@@ -27,7 +27,7 @@ export const ArticleThemeSchema = z.object({
     headingLabel: z.string().max(30).default(""),
     quoteLabel: z.string().max(30).default(""),
     headerImage: z.string().nullable().default(null),
-    headerImageUrl: z.string().regex(/^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/).nullable().optional(),
+    headerImageUrl: z.string().max(6_990_550).regex(/^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/).nullable().optional(),
     calloutPresets: WechatStructureOverridesSchema.shape.calloutPresets,
   }).default({ numberedHeadings: false, headingLabel: "", quoteLabel: "", headerImage: null }),
 }).strict();

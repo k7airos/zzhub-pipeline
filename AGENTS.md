@@ -34,9 +34,6 @@ bun test src/workflow.test.ts
 # Typecheck without building
 bun x tsc --noEmit
 
-# Build WeChat preview bundle, separate Vite config
-bun run build:wechat-preview
-
 # Release versioning
 bun run release:patch   # bug fix, 0.1.2 → 0.1.3
 bun run release:major   # new feature (0.x: 0.1.2 → 0.2.0 / 1.x+: breaking 1.2.3 → 2.0.0)
@@ -50,7 +47,7 @@ npm publish
 
 > **全局命令通过 `bun link` 指向本仓库，代码修改后无需重新安装。**
 >
-> 在仓库根目录执行一次 `bun link`：`~/.bun/install/global/node_modules/@akairos/pipeline` 是指向本仓库的软链接，全局 `zzp` / `zzhub-pipeline` 直接运行当前源码（包括未提交的改动），依赖从本仓库的 `node_modules` 解析。依赖变化后在本仓库执行 `bun install`；浏览器渲染源码或共享 CSS 变化时执行 `bun run build:wechat-preview`。
+> 在仓库根目录执行一次 `bun link`：`~/.bun/install/global/node_modules/@akairos/pipeline` 是指向本仓库的软链接，全局 `zzp` / `zzhub-pipeline` 直接运行当前源码（包括未提交的改动），依赖从本仓库的 `node_modules` 解析。依赖变化后在本仓库执行 `bun install`。
 >
 > 不要使用 `bun install --global .`：它会把整个仓库复制进全局目录，并在全局 `package.json` 写入 `"": "."` 这条自引用依赖，之后的全局安装会因 `DependencyLoop` 失败。用 `ls -l ~/.bun/install/global/node_modules/@akairos/pipeline` 检查链接；取消链接用 `bun unlink`。
 
@@ -427,8 +424,9 @@ Both renderer entries also accept `{ "module": "package-or-path", "options": {} 
 The pipeline passes each renderer's own options to `doctor(options)` and
 `render(input, options)`; the plugin defines and validates its options.
 String entries remain supported, and `null` selects the built-in renderer.
-Pipeline 0.19.1 requires `@akairos/myno@0.3.1` for shared CSS; enable
-`plugins.markdownRenderer.module="@akairos/myno/adapter"` with empty options.
+Pipeline 0.25.0 uses `@akairos/myno@0.4.8` directly for its built-in markdown
+renderer (`@akairos/myno/adapter`) and shared CSS/theme presets
+(`@akairos/myno/style-config`); no local Vite bundle build is needed.
 The browser entry and Studio assets stay in the myno package, without a
 browser automation dependency or separate service authentication.
 Typeset Studio stores its shared directory in
@@ -482,45 +480,31 @@ To pin text to a page, add explicit markers in the body and provide `page_specs`
 
 ## wechat-preview subsystem
 
-- Milkdown-based markdown to WeChat HTML conversion
-- Multi-theme support
-- Build command: `bun run build:wechat-preview`
-- `wechat-export` uses this preview style directly
+- Milkdown-based markdown to WeChat HTML conversion, backed directly by `@akairos/myno/adapter` (`browser()` & `studio()`) and `@akairos/myno/style-config`
+- Multi-theme support and standalone `wechat-style.json` themes
+- Supports Chrome and happy-dom (`--engine dom` or `PIPELINE_ARTICLE_EXPORT_ENGINE=dom`)
 - Local preview server: `wechat-preview serve` (default `http://127.0.0.1:18765`)
 - `wechat-export` registers success/failure entries on the server by default (`--no-preview` to skip)
-- Bundle dirty detection: source newer than dist → auto rebuild; rebuild failure falls back to existing dist with `bundle_stale`
 
 ### Shared article styles
 
 Typography and syntax plugins are modularized under `@akairos`:
 - **`@akairos/myno/article.css`** and **`@akairos/myno/tokens-default.css`**: Canonical typography, maintained in myno `src/styles/`.
+- **`@akairos/myno/adapter`** and **`@akairos/myno/style-config`**: Pre-built browser export bundle, Studio assets, theme presets, and WeChat CSS allowlists.
 - **`@akairos/milkdown-article-plugins`** on npm: Callouts, Badges, Kbd, and Article Cards Remark/Milkdown plugins.
 - **`@akairos/typeset-studio`** on npm: Header and banner image composition.
-- **`@akairos/myno`** on npm: Editor, standalone typography Studio, and optional browser rendering resources.
 
-Edit CSS only in myno `src/styles/`; do not fork rules into this repo.
+Edit CSS/renderer/Studio only in `@akairos/myno`; do not fork rules into this repo.
 
 ```json
 {
-  "@akairos/myno": "0.3.1",
-  "@akairos/milkdown-article-plugins": "^0.1.6"
+  "@akairos/myno": "0.4.8",
+  "@akairos/milkdown-article-plugins": "^0.1.8",
+  "@akairos/typeset-studio": "0.5.1"
 }
 ```
 
-### Style modification requires rebuild
-
-The export entry imports `@akairos/myno/article.css` and
-**bundles it into** `browser-dist/editor-export.js` at build time. The runtime
-`wechat-export` command loads the built bundle, not the package CSS file.
-
-**Editing the package CSS has no effect on export until you rebuild
-(or until auto dirty rebuild succeeds):**
-
-```bash
-bun run build:wechat-preview
-```
-
-This also applies when `ensureBundle()` auto-builds on first export (if `manifest.json` is missing) or when sources are newer than dist. Prefer explicit rebuild after CSS changes. When myno is configured, rebuild/update the myno package instead; rebuilding Pipeline's built-in bundle does not update plugin resources.
+Official agent skills for article & cover typesetting live in `kairos-skills` (`zzhub-article-design` and `zzhub-typeset-design`).
 
 ## Publish providers
 

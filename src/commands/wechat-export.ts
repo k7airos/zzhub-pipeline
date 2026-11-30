@@ -1,4 +1,5 @@
 import { spawn } from "child_process";
+import { readFileSync } from "fs";
 import { resolve } from "path";
 import { flagArg, optionalArg, parseArgs, requireArg } from "../args";
 import { printResult, renderWechatExport } from "../output";
@@ -7,8 +8,85 @@ import { reportProgress } from "../monitor/recorder";
 import { loadConfig, resolveConfigRelativePath } from "../config";
 import { resolveMarkdownRenderer } from "../adapter-loader";
 import { WechatExportError } from "../wechat-preview";
+import { resolveArticleExportEngine, type ArticleExportEngine } from "../wechat-preview/dom-export";
+import { WECHAT_ALLOWED_DISPLAY_VALUES, WECHAT_ALLOWED_STYLE_PROPERTIES } from "@akairos/myno/style-config";
 import { registerPreviewEntry } from "../wechat-preview/server";
 import { readArticleTheme } from "../article-theme";
+
+export interface WechatExportDiagnostics {
+  engine: ArticleExportEngine;
+  strippedCssWarnings: string[];
+  imageCount: number;
+  headingCount: number;
+  externalImageCount: number;
+  charCount: number;
+}
+
+const ALLOWED_STYLE_SET = new Set<string>(WECHAT_ALLOWED_STYLE_PROPERTIES);
+const ALLOWED_DISPLAY_SET = new Set<string>(WECHAT_ALLOWED_DISPLAY_VALUES);
+
+export function collectStrippedCssWarnings(css: string): string[] {
+  if (!css.trim()) return [];
+  const warnings = new Set<string>();
+  const uncommented = css.replace(/\/\*[\s\S]*?\*\//g, "");
+
+  for (const match of uncommented.matchAll(/\{([^{}]*)\}/g)) {
+    const block = match[1] ?? "";
+    for (const rawDecl of block.split(";")) {
+      const colon = rawDecl.indexOf(":");
+      if (colon <= 0) continue;
+      const prop = rawDecl.slice(0, colon).trim().toLowerCase();
+      const val = rawDecl.slice(colon + 1).replace(/!important/gi, "").trim().toLowerCase();
+      if (!prop || prop.startsWith("--")) continue;
+      if (!ALLOWED_STYLE_SET.has(prop)) {
+        warnings.add(`Property "${prop}" is not in the WeChat allowlist and will be stripped`);
+        continue;
+      }
+      if (prop === "display" && val && !ALLOWED_DISPLAY_SET.has(val)) {
+        warnings.add(`display: "${val}" is not supported by WeChat and will be stripped`);
+      }
+    }
+  }
+  return [...warnings];
+}
+
+export function buildWechatExportDiagnostics(input: {
+  engine: ArticleExportEngine;
+  html: string;
+  semanticHtml?: string;
+  customCssText?: string;
+}): WechatExportDiagnostics {
+  const imgTags = [...input.html.matchAll(/<img\b[^>]*>/gi)];
+  const imageCount = imgTags.length;
+  let externalImageCount = 0;
+  for (const [tag] of imgTags) {
+    const srcMatch = tag.match(/\b(?:data-src|src)=["']([^"']+)["']/i);
+    const src = srcMatch?.[1]?.trim() ?? "";
+    if (/^https?:\/\//i.test(src)) {
+      externalImageCount += 1;
+    }
+  }
+
+  const headingSource = input.semanticHtml ?? input.html;
+  const headingCount = (headingSource.match(/<h[1-6]\b/gi) ?? []).length;
+
+  const plainText = input.html
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  return {
+    engine: input.engine,
+    strippedCssWarnings: collectStrippedCssWarnings(input.customCssText ?? ""),
+    imageCount,
+    headingCount,
+    externalImageCount,
+    charCount: plainText.length,
+  };
+}
 
 const CSS_DEMO = `
 Custom CSS is cascaded after the built-in theme and converted to conservative
@@ -73,6 +151,8 @@ Options:
   --article-theme      Standalone Studio JSON or local article theme package (optional)
   --summary-only       Omit HTML from stdout; still write the complete output file
   --custom-css         CSS override path; replaces account customCss (optional)
+  --engine             Export engine: dom | chrome (overrides PIPELINE_ARTICLE_EXPORT_ENGINE)
+  --diagnostics        Include export diagnostics in JSON output
   --timeout-ms         Real browser wait limit in ms (default: 15000)
   --debug-dir          Write intermediate artifacts for debugging (optional)
   --preview            Register result with local preview server (default: true)
@@ -91,6 +171,11 @@ ${CSS_DEMO}
   const title = optionalArg(parsed, "title");
   const previewShellOutPath = optionalArg(parsed, "preview-shell-out");
   const cliCustomCss = optionalArg(parsed, "custom-css");
+  const engineArg = optionalArg(parsed, "engine");
+  const engineOverride: ArticleExportEngine | undefined = engineArg !== undefined
+    ? resolveArticleExportEngine(process.env, engineArg)
+    : undefined;
+  const includeDiagnostics = flagArg(parsed, "diagnostics");
   const timeoutRaw = optionalArg(parsed, "timeout-ms");
   const timeoutMs = timeoutRaw ? Number(timeoutRaw) : undefined;
   const debugDir = optionalArg(parsed, "debug-dir");
@@ -112,7 +197,8 @@ ${CSS_DEMO}
   const articleThemeArg = optionalArg(parsed, "article-theme");
   const articleThemePath = articleThemeArg ? resolve(articleThemeArg) : resolveConfigRelativePath(wxAccount?.articleTheme);
   // 独立配置替代账号样式；显式 CSS 参数仍可覆盖本次导出。
-  const standalone = articleThemePath ? (await readArticleTheme(articleThemePath)).manifest.css !== undefined : false;
+  const loadedArticleTheme = articleThemePath ? await readArticleTheme(articleThemePath) : null;
+  const standalone = loadedArticleTheme ? loadedArticleTheme.manifest.css !== undefined : false;
   const customCss = resolveWechatExportCustomCss(
     cliCustomCss,
     standalone ? null : wxAccount?.customCss,
@@ -134,6 +220,7 @@ ${CSS_DEMO}
       themeOverrides: standalone ? undefined : wxAccount?.theme,
       timeoutMs: timeoutMs !== undefined && Number.isFinite(timeoutMs) ? timeoutMs : undefined,
       debugDir: debugDir ? resolve(process.cwd(), debugDir) : undefined,
+      ...(engineOverride ? { engine: engineOverride } : {}),
     });
 
     let preview_url: string | undefined;
@@ -170,11 +257,24 @@ ${CSS_DEMO}
     }
 
     // Keep semanticHtml out of default CLI output (large); it still lands in --debug-dir.
-    const { semanticHtml: _semanticHtml, ...resultRest } = result;
+    const { semanticHtml, ...resultRest } = result;
+    const effectiveEngine = result.engine ?? engineOverride ?? resolveArticleExportEngine();
+    const diagnostics = includeDiagnostics
+      ? buildWechatExportDiagnostics({
+          engine: effectiveEngine,
+          html: result.html,
+          semanticHtml,
+          customCssText: [
+            loadedArticleTheme?.css ?? "",
+            customCss ? readFileSync(customCss, "utf-8") : "",
+          ].filter(Boolean).join("\n\n"),
+        })
+      : undefined;
     printResult(
       {
         ...resultRest,
         ...(flagArg(parsed, "summary-only") ? { html: undefined } : {}),
+        ...(diagnostics ? { diagnostics } : {}),
         preview_url,
         preview_dashboard_url,
         preview_register_error,

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { extractFrontmatter, parseYAML } from "./wechat-preview/frontmatter-handler";
-import { getWechatPreviewStyleName, getWechatPreviewTheme } from "./wechat-preview/themes";
+import { getWechatPreviewStyleName, getWechatPreviewTheme } from "@akairos/myno/style-config";
 
 describe("wechat preview theme mapping", () => {
   test("resolves account-specific theme metadata", () => {

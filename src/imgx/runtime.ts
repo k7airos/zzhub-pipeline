@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { accessSync, constants, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
@@ -64,14 +64,25 @@ export function renderTemplate(template: string, replacements: Record<string, st
   return html;
 }
 
+function isExecutableCandidate(candidate: string): string | null {
+  if (candidate.includes("/") || candidate.includes("\\")) {
+    try {
+      if (!statSync(candidate).isFile()) return null;
+      accessSync(candidate, constants.X_OK);
+      return candidate;
+    } catch {
+      return null;
+    }
+  }
+  return Bun.which(candidate) ? candidate : null;
+}
+
 export function findChrome(): string | null {
-  for (const candidate of CHROME_PATHS) {
-    const result = Bun.spawnSync({
-      cmd: ["sh", "-lc", `command -v "${candidate}" >/dev/null 2>&1 || test -x "${candidate}"`],
-      stderr: "ignore",
-      stdout: "ignore",
-    });
-    if (result.exitCode === 0) return candidate;
+  const envChrome = process.env.CHROME_PATH?.trim();
+  const candidates = envChrome ? [envChrome, ...CHROME_PATHS] : CHROME_PATHS;
+  for (const candidate of candidates) {
+    const found = isExecutableCandidate(candidate);
+    if (found) return found;
   }
   return null;
 }

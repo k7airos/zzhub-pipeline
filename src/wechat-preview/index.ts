@@ -1,8 +1,15 @@
-import { existsSync, readdirSync, statSync } from "fs";
 import { mkdir, readFile, writeFile } from "fs/promises";
 import { createRequire } from "module";
 import { dirname, isAbsolute, join, resolve } from "path";
-import { fileURLToPath, pathToFileURL } from "url";
+import { pathToFileURL } from "url";
+import mynoAdapter from "@akairos/myno/adapter";
+import {
+  SYNTAX_CATEGORIES,
+  getWechatPreviewStyleName,
+  getWechatPreviewTheme,
+  type MynoStyleConfig,
+  type WechatExportTheme,
+} from "@akairos/myno/style-config";
 import {
   ensureParentDir,
   escapeHtml,
@@ -12,30 +19,23 @@ import {
 } from "../imgx/runtime";
 import { ChromeRenderError, dumpReadyHtml } from "../imgx/chrome-render";
 import { DomExportError, exportInDom, resolveArticleExportEngine, type ArticleExportEngine } from "./dom-export";
-import {
-  PACKAGE_ROOT,
-  TEMPLATE_PATH,
-  DIST_DIR,
-  MANIFEST_PATH,
-  VITE_CONFIG_PATH,
-  WECHAT_PREVIEW_DIR,
-} from "../runtime-paths";
+import { TEMPLATE_PATH } from "../runtime-paths";
 import { extractFrontmatter } from "./frontmatter-handler";
 import { readArticleTheme, type ArticleThemePackage } from "../article-theme";
 import type { WechatThemeOverrides } from "../schema/config";
-import { getWechatPreviewStyleName, getWechatPreviewTheme } from "./themes";
 import { stripLeadingH1 } from "../text";
-import { buildCombinedPresetsCss } from "./browser/studio/syntax-presets";
-import type { ArticleStructure } from "./wechat-renderer";
 
-interface ViteManifestEntry {
-  file: string;
-}
+export type ArticleStructure = MynoStyleConfig["structure"];
 
-interface BundleAssets {
-  scriptPath: string;
-  rebuilt: boolean;
-  stale: boolean;
+function buildCombinedPresetsCss(selectedPresets: Record<string, string>): string {
+  const chunks: string[] = [];
+  for (const category of SYNTAX_CATEGORIES) {
+    const presetId = selectedPresets[category.key];
+    if (!presetId) continue;
+    const preset = category.presets.find((item) => item.id === presetId);
+    if (preset?.css) chunks.push(preset.css);
+  }
+  return chunks.join("\n\n");
 }
 
 export type WechatExportErrorKind =
@@ -105,6 +105,8 @@ export interface ExportMarkdownToWechatHtmlInput {
   debugDir?: string;
   /** 外部插件提供的已构建入口；浏览器和文件输出继续由宿主管理。 */
   browserScriptPath?: string;
+  /** 显式指定导出引擎，覆盖环境变量 PIPELINE_ARTICLE_EXPORT_ENGINE。 */
+  engine?: ArticleExportEngine;
 }
 
 export interface ExportMarkdownToWechatHtmlResult {
@@ -118,6 +120,7 @@ export interface ExportMarkdownToWechatHtmlResult {
   bundleStale: boolean;
   debugDir?: string;
   semanticHtml?: string;
+  engine?: ArticleExportEngine;
 }
 
 const requireFromHere = createRequire(import.meta.url);
@@ -127,27 +130,15 @@ export function resolveMilkdownArticleStylePath(): string {
   return requireFromHere.resolve("@akairos/myno/article.css");
 }
 
-/** Source files that feed the browser Vite bundle. */
-export function getWechatPreviewBundleSources(): string[] {
-  const pluginDirectory = dirname(fileURLToPath(import.meta.resolve("@akairos/milkdown-article-plugins")));
-  return [
-    join(WECHAT_PREVIEW_DIR, "browser/editor-export.ts"),
-    join(WECHAT_PREVIEW_DIR, "browser/studio/studio.ts"),
-    join(WECHAT_PREVIEW_DIR, "browser/studio/studio.html"),
-    join(WECHAT_PREVIEW_DIR, "browser/studio/studio.css"),
-    join(WECHAT_PREVIEW_DIR, "browser/studio/syntax-presets.ts"),
-    join(WECHAT_PREVIEW_DIR, "browser/studio/color-palettes.ts"),
-    join(WECHAT_PREVIEW_DIR, "browser/studio/style-packs.ts"),
-    join(WECHAT_PREVIEW_DIR, "browser/studio/milkdown-article-menu.ts"),
-    join(WECHAT_PREVIEW_DIR, "browser/studio/myno-editor.ts"),
-    join(WECHAT_PREVIEW_DIR, "browser/studio/config-manager.ts"),
-    join(WECHAT_PREVIEW_DIR, "themes.ts"),
-    join(WECHAT_PREVIEW_DIR, "frontmatter-handler.ts"),
-    join(PACKAGE_ROOT, "src/text.ts"),
-    ...readdirSync(pluginDirectory).filter(name => name.endsWith(".js")).map(name => join(pluginDirectory, name)),
-    resolveMilkdownArticleStylePath(),
-    join(WECHAT_PREVIEW_DIR, "wechat-renderer.ts"),
-  ];
+export interface ResolvedWechatArticleTheme {
+  theme: {
+    name: string;
+    account: string;
+    editorVars: Record<string, string>;
+    exportTheme: WechatExportTheme;
+  };
+  structure?: ArticleStructure;
+  syntaxPresets?: Record<string, string>;
 }
 
 /** 独立配置跨账号复用；目录模板仍沿用账号覆盖顺序。 */
@@ -155,7 +146,7 @@ export function resolveWechatArticleTheme(
   account: string,
   overrides?: Partial<WechatThemeOverrides>,
   articleTheme?: ArticleThemePackage | null,
-) {
+): ResolvedWechatArticleTheme {
   const standalone = articleTheme?.manifest.css !== undefined;
   const accountOverrides = standalone ? undefined : overrides;
   const { headerImage, ...templateStructure } = articleTheme?.manifest.structure ?? {};
@@ -171,77 +162,6 @@ export function resolveWechatArticleTheme(
   } : accountOverrides?.structure;
   const syntaxPresets = accountOverrides?.syntaxPresets ?? articleTheme?.manifest.syntaxPresets;
   return { theme, structure, syntaxPresets };
-}
-
-export function isWechatPreviewBundleStale(
-  sources: string[] = getWechatPreviewBundleSources(),
-  manifestPath: string = MANIFEST_PATH,
-): boolean {
-  if (!existsSync(manifestPath)) return true;
-  let distMtime: number;
-  try {
-    distMtime = statSync(manifestPath).mtimeMs;
-  } catch {
-    return true;
-  }
-  for (const src of sources) {
-    if (!existsSync(src)) continue;
-    try {
-      if (statSync(src).mtimeMs > distMtime) return true;
-    } catch {
-      // ignore unreadable sources
-    }
-  }
-  return false;
-}
-
-function buildBundle(): void {
-  const result = Bun.spawnSync({
-    cmd: ["bun", "x", "vite", "build", "--config", VITE_CONFIG_PATH],
-    cwd: PACKAGE_ROOT,
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  if (result.exitCode !== 0) {
-    const stderr = new TextDecoder().decode(result.stderr);
-    throw new Error(`Failed to build wechat preview bundle:\n${stderr}`);
-  }
-}
-
-function readBundleScriptPath(): string {
-  const manifestRaw = readUtf8(MANIFEST_PATH);
-  const manifest = JSON.parse(manifestRaw) as Record<string, ViteManifestEntry>;
-  const entry =
-    manifest["src/wechat-preview/browser/editor-export.ts"] ??
-    Object.values(manifest)[0];
-
-  if (!entry?.file) {
-    throw new Error("Wechat preview manifest missing editor-export entry");
-  }
-
-  return join(DIST_DIR, entry.file);
-}
-
-function ensureBundle(): BundleAssets {
-  const stale = isWechatPreviewBundleStale();
-  let rebuilt = false;
-  if (!existsSync(MANIFEST_PATH) || stale) {
-    try {
-      buildBundle();
-      rebuilt = true;
-    } catch (error) {
-      // Fall back to existing dist when rebuild tooling is unavailable (e.g. missing juice).
-      if (!existsSync(MANIFEST_PATH)) {
-        throw error;
-      }
-    }
-  }
-
-  return {
-    scriptPath: readBundleScriptPath(),
-    rebuilt,
-    stale: stale && !rebuilt,
-  };
 }
 
 export function escapeInlineJson(value: string): string {
@@ -397,7 +317,7 @@ export async function exportMarkdownToWechatHtml(
 
   try {
     try {
-      engine = resolveArticleExportEngine();
+      engine = resolveArticleExportEngine(process.env, input.engine);
     } catch (error) {
       throw makeError("other", error instanceof Error ? error.message : String(error));
     }
@@ -418,13 +338,9 @@ export async function exportMarkdownToWechatHtml(
       chromePath = foundChrome;
     }
 
-    let bundle: BundleAssets;
+    let scriptPath: string;
     try {
-      bundle = input.browserScriptPath
-        ? { scriptPath: input.browserScriptPath, rebuilt: false, stale: false }
-        : ensureBundle();
-      bundleRebuilt = bundle.rebuilt;
-      bundleStale = bundle.stale;
+      scriptPath = input.browserScriptPath ?? (await mynoAdapter.browser()).scriptPath;
     } catch (error) {
       throw makeError(
         "bundle",
@@ -458,14 +374,14 @@ export async function exportMarkdownToWechatHtml(
       "{{PAGE_TITLE}}": escapeHtml(title),
       "{{CSS_LINK}}": "",
       "{{PAYLOAD_JSON}}": payloadJson,
-      "{{SCRIPT_URL}}": pathToFileURL(bundle.scriptPath).href,
+      "{{SCRIPT_URL}}": pathToFileURL(scriptPath).href,
     });
 
     let dumpedDom: string;
     let domResult: ExtractedRenderResult | undefined;
     try {
       if (engine === "dom") {
-        domResult = await exportInDom({ scriptPath: bundle.scriptPath, payload, baseUrl: payload.assetBaseUrl, timeoutMs });
+        domResult = await exportInDom({ scriptPath, payload, baseUrl: payload.assetBaseUrl, timeoutMs });
         dumpedDom = JSON.stringify(domResult);
       } else {
         dumpedDom = await dumpReadyHtml({
@@ -620,6 +536,7 @@ export async function exportMarkdownToWechatHtml(
       bundleStale,
       debugDir: input.debugDir,
       semanticHtml,
+      engine,
     };
   } catch (error) {
     if (error instanceof WechatExportError) throw error;

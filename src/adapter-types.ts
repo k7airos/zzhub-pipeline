@@ -162,6 +162,9 @@ export interface MarkdownRenderInput {
 
   /** Write intermediate artifacts for debugging */
   debugDir?: string;
+
+  /** Explicit export engine override ("dom" | "chrome") */
+  engine?: "chrome" | "dom";
 }
 
 /**
@@ -198,6 +201,9 @@ export interface MarkdownRenderOutput {
 
   /** Semantic HTML from Milkdown before WeChat finalize (when available) */
   semanticHtml?: string;
+
+  /** Export engine used for rendering */
+  engine?: "chrome" | "dom";
 }
 
 export interface MarkdownRenderPlugin {
