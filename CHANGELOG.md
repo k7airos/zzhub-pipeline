@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.25.1
+
+[compare changes](https://github.com/aatrooox/zzhub-pipeline/compare/v0.25.0...v0.25.1)
+
+### Fixes
+
+- **render:** Format pagination constraint errors clearly ([1c5d20c](https://github.com/aatrooox/zzhub-pipeline/commit/1c5d20c))
+
+### ❤️ Contributors
+
+- Kairos ([@k7airos](https://github.com/k7airos))
+
 ## v0.24.1
 
 [compare changes](https://github.com/aatrooox/zzhub-pipeline/compare/v0.24.0...v0.24.1)
