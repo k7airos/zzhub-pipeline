@@ -45,6 +45,8 @@ import { getLongformTheme } from "../routes";
 import { collectNewspicRequiredMarkers } from "../workflow-materials";
 import type { CommandOutcome } from "../command-outcome";
 import { reportProgress } from "../monitor/recorder";
+import type { MonitorProgress } from "../monitor/types";
+import { PluginExecutionError } from "../plugin-runtime";
 import { copyRenderedCover } from "../rendered-cover";
 
 function getNewspicRenderSpec(state: WorkflowState): NewspicRenderSpec {
@@ -53,6 +55,58 @@ function getNewspicRenderSpec(state: WorkflowState): NewspicRenderSpec {
     ...spec,
     min_pages: Math.max(spec.min_pages, spec.pagination_mode === "multi" ? 2 : 1),
   };
+}
+
+function formatRenderConstraintError(
+  error: unknown,
+  context: { route: string; template: string; title: string; coverRendered: boolean },
+): { code: string; message: string } | null {
+  if (error instanceof PluginExecutionError && error.code !== "PLUGIN_EXECUTION_FAILED") {
+    return null;
+  }
+  const detail = error instanceof PluginExecutionError
+    ? error.detail
+    : error instanceof Error
+      ? error.message
+      : String(error);
+
+  const maxPagesMatch = detail.match(/Content exceeds maxPages=(\d+)\b/);
+  if (maxPagesMatch) {
+    const maxPages = Number(maxPagesMatch[1]);
+    const isCoverOverflow =
+      maxPages === 1 &&
+      (context.route === "wechat-article" || context.template === "poster-3-4" || !context.coverRendered);
+    if (isCoverOverflow) {
+      const titleLength = [...context.title.trim()].length;
+      const titleInfo = titleLength > 0 ? `（当前 ${titleLength} 字）` : "";
+      return {
+        code: "RENDER_CONTENT_OVERFLOW",
+        message: `[RENDER_CONTENT_OVERFLOW] 封面标题过长${titleInfo}，超出当前封面模板单页容纳范围（maxPages=1，未自动截断或缩字）。请精简标题，或调小封面模板字号 / 放宽安全区后重试。`,
+      };
+    }
+    return {
+      code: "RENDER_CONTENT_OVERFLOW",
+      message: `[RENDER_CONTENT_OVERFLOW] 正文内容过长，超出当前模板最大页数限制（maxPages=${maxPages}，未自动截断）。请精简正文、调小模板字号或增大 max_pages 后重试。`,
+    };
+  }
+
+  const engineLimitMatch = detail.match(/Content exceeds engine limit of (\d+) pages\b/);
+  if (engineLimitMatch) {
+    return {
+      code: "RENDER_CONTENT_OVERFLOW",
+      message: `[RENDER_CONTENT_OVERFLOW] 排版页数超过渲染引擎上限（最多 ${engineLimitMatch[1]} 页）。请精简正文或调小模板字号后重试。`,
+    };
+  }
+
+  const minPagesMatch = detail.match(/Content cannot satisfy minPages=(\d+)\b/);
+  if (minPagesMatch) {
+    return {
+      code: "RENDER_CONTENT_UNDERFLOW",
+      message: `[RENDER_CONTENT_UNDERFLOW] 正文内容不足，无法排满最少 ${minPagesMatch[1]} 页。请补充内容或降低 min_pages 后重试。`,
+    };
+  }
+
+  return null;
 }
 
 export async function render(args: string[]): Promise<void | CommandOutcome> {
@@ -255,6 +309,7 @@ Options:
 
   // ── Invoke image renderer adapter ───────────────────────────────
 
+  let coverRendered = false;
   try {
   const renderedCover = process.env.ZZHUB_PIPELINE_RENDERED_COVER;
   if (renderedCover) {
@@ -279,7 +334,10 @@ Options:
     coverTheme,
     studioTemplates: state.intent.studio_render?.templates,
     templateImageOverrides: state.intent.studio_render?.image_overrides,
-    onProgress: reportProgress,
+    onProgress: (progress: MonitorProgress) => {
+      if (progress.stage === "cover") coverRendered = true;
+      reportProgress(progress);
+    },
     state,
     bodyText: cleanBody,
     outputDir,
@@ -339,12 +397,22 @@ Options:
   state.images.render_assets = routeAssets;
   }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const friendly = formatRenderConstraintError(error, {
+      route: routePrimary,
+      template,
+      title: state.metadata.title,
+      coverRendered,
+    });
+    const message = friendly?.message ?? (error instanceof Error ? error.message : String(error));
     state.phase.render = { status: "failed", error: message };
     state.phase.current = "render";
     state.mode = "failed";
     await writeState(statePath, state);
-    const failure = error instanceof Error ? error : new Error(message);
+    const failure = friendly
+      ? Object.assign(new Error(friendly.message, { cause: error }), { code: friendly.code })
+      : error instanceof Error
+        ? error
+        : new Error(message);
     failure.message += `\n渲染未完成，未发布；任务已停止。修复后执行 zzp reset --state "${statePath}" --mode render 再重试。`;
     throw failure;
   }

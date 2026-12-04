@@ -181,4 +181,151 @@ describe("cover CLI contract", () => {
     await render(["--state", state.state_path]);
     expect((await readState(state.state_path)).phase.render.status).toBe("done");
   });
+
+  test("formats article cover maxPages=1 overflow as a cover title error instead of plugin fault", async () => {
+    const state = await preparedTask();
+    state.metadata.title = "我做了一个只有 2.6MB 的免费开源软件，把剪贴板、截图标注、长图钉图和自动运镜录屏全包了";
+    await writeState(state.state_path, state);
+    const pluginPath = join(workspace, "cover-overflow-plugin.mjs");
+    await writeFile(pluginPath, 'export default {name:"typeset-studio",async render(){throw new RangeError("Content exceeds maxPages=1; no content was discarded");}};');
+    const config = loadConfig();
+    config.plugins.imageRenderer = pluginPath;
+    saveConfig(config);
+
+    let caught: (Error & { code?: string }) | undefined;
+    try {
+      await render(["--state", state.state_path]);
+    } catch (error) {
+      caught = error as Error & { code?: string };
+    }
+    expect(caught).toBeDefined();
+    expect(caught?.code).toBe("RENDER_CONTENT_OVERFLOW");
+    expect(caught?.message).toContain("封面标题过长（当前 46 字）");
+    expect(caught?.message).toContain("maxPages=1");
+    expect(caught?.message).toContain("任务已停止");
+    expect(caught?.message).not.toContain("PLUGIN_EXECUTION_FAILED");
+    expect(caught?.message).not.toContain("zzp doctor");
+
+    const failed = await readState(state.state_path);
+    expect(failed.mode).toBe("failed");
+    expect(failed.phase.render.status).toBe("failed");
+    expect(failed.phase.render.error).toContain("[RENDER_CONTENT_OVERFLOW] 封面标题过长（当前 46 字）");
+    expect(failed.phase.render.error).not.toContain("PLUGIN_EXECUTION_FAILED");
+  });
+
+  test("distinguishes newspic cover vs content overflow, engine limit, and minPages underflow", async () => {
+    async function preparedNewspicTask(slug: string) {
+      const assetPath = join(workspace, "posts", `2026-09-07-${slug}`);
+      await mkdir(assetPath, { recursive: true });
+      await writeFile(join(assetPath, "post.md"), "无图片标记的贴图正文。", "utf8");
+      const state = defaultState();
+      state.run_id = `newspic-${slug}`;
+      state.workspace_root = workspace;
+      state.asset_path = assetPath;
+      state.state_path = join(assetPath, "workflow-state.json");
+      state.route = resolveFullRoute("发贴图", { account: "default", contentForm: "newspic", targets: ["wechat"] });
+      state.intent.intent_text = "发贴图";
+      state.intent.content_form = "newspic";
+      state.intent.targets = ["wechat"];
+      state.intent.newspic_render = normalizeNewspicRenderSpec({ pagination_mode: "multi" });
+      state.metadata = { ...state.metadata, title: "贴图长标题测试", slug, date: "2026-09-07" };
+      state.content_review.status = "passed";
+      state.phase.prepare.status = "done";
+      await writeState(state.state_path, state);
+      return state;
+    }
+
+    const cases = [
+      {
+        slug: "cover-overflow",
+        renderBody: 'throw new RangeError("Content exceeds maxPages=1; no content was discarded");',
+        code: "RENDER_CONTENT_OVERFLOW",
+        includes: ["封面标题过长（当前 7 字）", "maxPages=1"],
+        excludes: ["PLUGIN_EXECUTION_FAILED"],
+      },
+      {
+        slug: "content-overflow-1",
+        renderBody: 'input.onProgress({ stage: "cover", message: "封面已生成" }); throw new RangeError("Content exceeds maxPages=1; no content was discarded");',
+        code: "RENDER_CONTENT_OVERFLOW",
+        includes: ["正文内容过长", "maxPages=1"],
+        excludes: ["封面标题过长", "PLUGIN_EXECUTION_FAILED"],
+      },
+      {
+        slug: "content-overflow-19",
+        renderBody: 'throw new RangeError("Content exceeds maxPages=19; no content was discarded");',
+        code: "RENDER_CONTENT_OVERFLOW",
+        includes: ["正文内容过长", "maxPages=19"],
+        excludes: ["封面标题过长", "PLUGIN_EXECUTION_FAILED"],
+      },
+      {
+        slug: "engine-limit",
+        renderBody: 'throw new RangeError("Content exceeds engine limit of 50 pages");',
+        code: "RENDER_CONTENT_OVERFLOW",
+        includes: ["最多 50 页"],
+        excludes: ["PLUGIN_EXECUTION_FAILED"],
+      },
+      {
+        slug: "min-pages",
+        renderBody: 'throw new RangeError("Content cannot satisfy minPages=3; lower the minimum page count");',
+        code: "RENDER_CONTENT_UNDERFLOW",
+        includes: ["最少 3 页"],
+        excludes: ["PLUGIN_EXECUTION_FAILED"],
+      },
+    ];
+
+    for (const item of cases) {
+      const state = await preparedNewspicTask(item.slug);
+      const pluginPath = join(workspace, `${item.slug}-plugin.mjs`);
+      await writeFile(pluginPath, `export default {name:"typeset-studio",async render(input){${item.renderBody}}};`);
+      const config = loadConfig();
+      config.plugins.imageRenderer = pluginPath;
+      saveConfig(config);
+
+      let caught: (Error & { code?: string }) | undefined;
+      try {
+        await render(["--state", state.state_path]);
+      } catch (error) {
+        caught = error as Error & { code?: string };
+      }
+      expect(caught).toBeDefined();
+      expect(caught?.code).toBe(item.code);
+      for (const expected of item.includes) expect(caught?.message).toContain(expected);
+      for (const forbidden of item.excludes) expect(caught?.message).not.toContain(forbidden);
+    }
+  });
+
+  test("preserves PluginExecutionError formatting for non-constraint errors and crash exits", async () => {
+    const genericState = await preparedTask();
+    const genericPlugin = join(workspace, "generic-error-plugin.mjs");
+    await writeFile(genericPlugin, 'export default {name:"typeset-studio",async render(){throw new Error("bad template");}};');
+    const config = loadConfig();
+    config.plugins.imageRenderer = genericPlugin;
+    saveConfig(config);
+
+    let genericCaught: (Error & { code?: string }) | undefined;
+    try {
+      await render(["--state", genericState.state_path]);
+    } catch (error) {
+      genericCaught = error as Error & { code?: string };
+    }
+    expect(genericCaught?.code).toBe("PLUGIN_EXECUTION_FAILED");
+    expect(genericCaught?.message).toContain("PLUGIN_EXECUTION_FAILED");
+    expect(genericCaught?.message).toContain("zzp doctor");
+
+    const crashState = await preparedTask();
+    const crashPlugin = join(workspace, "stderr-crash-plugin.mjs");
+    await writeFile(crashPlugin, 'export default {name:"typeset-studio",render(){console.error("Content exceeds maxPages=1; no content was discarded"); process.exit(1);}};');
+    config.plugins.imageRenderer = crashPlugin;
+    saveConfig(config);
+
+    let crashCaught: (Error & { code?: string }) | undefined;
+    try {
+      await render(["--state", crashState.state_path]);
+    } catch (error) {
+      crashCaught = error as Error & { code?: string };
+    }
+    expect(crashCaught?.code).toBe("PLUGIN_PROCESS_EXIT");
+    expect(crashCaught?.message).toContain("插件进程退出");
+    expect(crashCaught?.message).not.toContain("RENDER_CONTENT_OVERFLOW");
+  });
 });

@@ -9,7 +9,7 @@ import { resolveBunBinary } from "./spawn";
 
 /** 插件错误保留阶段和错误码，终端与调用方使用同一提示。 */
 export class PluginExecutionError extends Error {
-  constructor(readonly code: string, specifier: string, action: string, detail: string) {
+  constructor(readonly code: string, specifier: string, action: string, readonly detail: string) {
     const stage = action === "describe" || action === "browser" ? "加载" : action === "doctor" ? "检查" : action === "studio" ? "工作台加载" : "渲染";
     super(`[${code}] 插件「${specifier}」${stage}失败：${detail}。请检查插件配置、运行 zzp doctor 或切换内置渲染器，修复后再重试；本次未自动重试。`);
     this.name = "PluginExecutionError";
