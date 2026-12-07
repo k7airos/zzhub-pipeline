@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.25.2
+
+[compare changes](https://github.com/aatrooox/zzhub-pipeline/compare/v0.25.1...v0.25.2)
+
+### Fixes
+
+- **wechat:** Allow trusted pipeline-rendered local photos in cloud-worker mode ([f444437](https://github.com/aatrooox/zzhub-pipeline/commit/f444437))
+
+### ❤️ Contributors
+
+- Kairos ([@k7airos](https://github.com/k7airos))
+
 ## v0.25.1
 
 [compare changes](https://github.com/aatrooox/zzhub-pipeline/compare/v0.25.0...v0.25.1)
