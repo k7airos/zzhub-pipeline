@@ -140,6 +140,8 @@ interface BaseWechatPublishInput {
   nezusPat?: string | null;
   /** 允许读取本地图片文件的根目录列表；设置后会用 realpathSync 做包含校验。 */
   allowedRoots?: string[];
+  /** 允许在 cloud-worker 模式下读取的受信本地产物路径（仍须通过 allowedRoots 校验）。 */
+  trustedLocalPhotos?: string[];
 }
 
 export interface WechatDraftInput extends BaseWechatPublishInput {
@@ -503,6 +505,7 @@ async function fetchAccessToken(runtime: WxRuntimeConfig, timeout: number): Prom
 interface PhotoResolveOptions {
   allowedRoots?: string[];
   explicitPhotos?: boolean;
+  trustedLocalPhotos?: ReadonlySet<string>;
 }
 
 function isCloudWorkerContext(): boolean {
@@ -562,7 +565,7 @@ async function resolvePhotoPayload(
     };
   }
 
-  if (isCloudWorkerContext() && !options.explicitPhotos) {
+  if (isCloudWorkerContext() && !options.explicitPhotos && !options.trustedLocalPhotos?.has(photoUrl)) {
     throw new Error("Local file image paths are not allowed in cloud-worker mode unless explicitPhotos is enabled");
   }
 
@@ -748,9 +751,11 @@ export async function createWechatDraft(input: WechatDraftInput): Promise<Record
   const uploadTimeout = resolveTimeout(UPLOAD_TIMEOUT, runtime.timeout, input.timeout);
   const draftTimeout = resolveTimeout(DRAFT_TIMEOUT, runtime.timeout, input.timeout);
   const accessToken = await fetchAccessToken(runtime, tokenTimeout);
+  const trustedLocalPhotos = new Set(parsePhotos(input.trustedLocalPhotos));
   const uploadResult = await uploadPhotos(runtime, accessToken, finalPhotos, uploadTimeout, {
     allowedRoots: input.allowedRoots,
     explicitPhotos: input.explicitPhotos,
+    trustedLocalPhotos,
   });
   const replacedHtml = replaceImageUrls(input.html, uploadResult.imageUrlMap);
 
@@ -839,9 +844,11 @@ export async function createWechatNewspic(input: WechatNewspicInput): Promise<Re
   const uploadTimeout = resolveTimeout(UPLOAD_TIMEOUT, runtime.timeout, input.timeout);
   const draftTimeout = resolveTimeout(DRAFT_TIMEOUT, runtime.timeout, input.timeout);
   const accessToken = await fetchAccessToken(runtime, tokenTimeout);
+  const trustedLocalPhotos = new Set(parsePhotos(input.trustedLocalPhotos));
   const uploadResult = await uploadPhotos(runtime, accessToken, finalPhotos, uploadTimeout, {
     allowedRoots: input.allowedRoots,
     explicitPhotos: input.explicitPhotos,
+    trustedLocalPhotos,
   });
 
   const imageInfo = {

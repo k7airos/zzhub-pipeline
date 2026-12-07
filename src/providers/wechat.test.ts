@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   normalizeAccountName,
   resolveTimeout,
@@ -464,5 +467,158 @@ describe("resolveFilenameFromUrl", () => {
 
   test("uses index for fallback naming", () => {
     expect(resolveFilenameFromUrl("https://cdn.com/", "image/jpeg", 2)).toBe("image_3.jpg");
+  });
+});
+
+describe("cloud-worker local photo policy", () => {
+  const png = new PNG({ width: 8, height: 8 });
+  png.data.fill(255);
+  const imageBytes = PNG.sync.write(png);
+
+  function startMockRelay() {
+    const uploaded: string[] = [];
+    const drafts: any[] = [];
+    const relay = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch(request) {
+        const path = new URL(request.url).pathname;
+        if (path === "/body.png") return new Response(new Uint8Array(imageBytes), { headers: { "content-type": "image/png" } });
+        if (path.endsWith("/token")) return Response.json({ accessToken: "test-token" });
+        if (path.includes("material")) {
+          const data = await request.formData();
+          const file = data.get("media") as File;
+          uploaded.push(file.name);
+          return Response.json({ media_id: `media-${uploaded.length}`, url: `https://mmbiz.example/${file.name}` });
+        }
+        drafts.push(await request.json());
+        return Response.json({ media_id: "draft-id" });
+      },
+    });
+    return { relay, uploaded, drafts, baseUrl: `http://127.0.0.1:${relay.port}` };
+  }
+
+  async function withWorkerEnv<T>(baseUrl: string, run: () => Promise<T>): Promise<T> {
+    const overrides = {
+      ZZHUB_WX_BASE_URL: baseUrl,
+      ZZCLUB_PAT: "test-pat",
+      WX_APPID: "test-app",
+      WX_APPSECRET: "test-secret",
+      ZZHUB_PIPELINE_WORKER_BUDGET: "1",
+      ZZHUB_ALLOW_PRIVATE_IMAGE_URLS: "1",
+    };
+    const previous = Object.fromEntries(Object.keys(overrides).map(key => [key, process.env[key]]));
+    Object.assign(process.env, overrides);
+    try {
+      return await run();
+    } finally {
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  }
+
+  test("createWechatDraft allows trustedLocalPhotos inside allowedRoots with remote HTML images", async () => {
+    const root = await mkdtemp(join(tmpdir(), "zzp-wx-policy-"));
+    const { relay, uploaded, drafts, baseUrl } = startMockRelay();
+    try {
+      const coverPath = join(root, "cover.png");
+      await writeFile(coverPath, imageBytes);
+      const result = await withWorkerEnv(baseUrl, () => createWechatDraft({
+        config: PipelineConfigSchema.parse({}),
+        title: "trusted cover",
+        html: `<p>body</p><img src="${baseUrl}/body.png">`,
+        photos: [coverPath],
+        trustedLocalPhotos: [coverPath],
+        allowedRoots: [root],
+      }));
+      expect(result.draftMediaId).toBe("draft-id");
+      expect(uploaded).toEqual(["cover.png", "body.png"]);
+      expect(drafts[0].articles[0].content).toContain("https://mmbiz.example/body.png");
+    } finally {
+      relay.stop(true);
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("createWechatDraft rejects untrusted local image paths extracted from HTML", async () => {
+    const root = await mkdtemp(join(tmpdir(), "zzp-wx-policy-"));
+    const { relay, baseUrl } = startMockRelay();
+    try {
+      const coverPath = join(root, "cover.png");
+      const untrustedPath = join(root, "secret.png");
+      await writeFile(coverPath, imageBytes);
+      await writeFile(untrustedPath, imageBytes);
+      await expect(withWorkerEnv(baseUrl, () => createWechatDraft({
+        config: PipelineConfigSchema.parse({}),
+        title: "untrusted html img",
+        html: `<img src="${untrustedPath}">`,
+        photos: [coverPath],
+        trustedLocalPhotos: [coverPath],
+        allowedRoots: [root],
+      }))).rejects.toThrow("Local file image paths are not allowed in cloud-worker mode");
+    } finally {
+      relay.stop(true);
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("createWechatDraft rejects trustedLocalPhotos escaping allowedRoots", async () => {
+    const root = await mkdtemp(join(tmpdir(), "zzp-wx-policy-"));
+    const outsideRoot = await mkdtemp(join(tmpdir(), "zzp-wx-outside-"));
+    const { relay, baseUrl } = startMockRelay();
+    try {
+      const outsideCover = join(outsideRoot, "cover.png");
+      await writeFile(outsideCover, imageBytes);
+      await expect(withWorkerEnv(baseUrl, () => createWechatDraft({
+        config: PipelineConfigSchema.parse({}),
+        title: "escaped root",
+        html: "<p>body</p>",
+        photos: [outsideCover],
+        trustedLocalPhotos: [outsideCover],
+        allowedRoots: [root],
+      }))).rejects.toThrow("Local image path escapes allowed roots");
+    } finally {
+      relay.stop(true);
+      await rm(root, { recursive: true, force: true });
+      await rm(outsideRoot, { recursive: true, force: true });
+    }
+  });
+
+  test("createWechatNewspic allows trustedLocalPhotos and rejects untrusted local paths", async () => {
+    const root = await mkdtemp(join(tmpdir(), "zzp-wx-policy-"));
+    const { relay, uploaded, baseUrl } = startMockRelay();
+    try {
+      const renderedCover = join(root, "cover.png");
+      const renderedPage = join(root, "article-1.png");
+      const untrustedPath = join(root, "untrusted.png");
+      await writeFile(renderedCover, imageBytes);
+      await writeFile(renderedPage, imageBytes);
+      await writeFile(untrustedPath, imageBytes);
+
+      const okResult = await withWorkerEnv(baseUrl, () => createWechatNewspic({
+        config: PipelineConfigSchema.parse({}),
+        title: "trusted newspic",
+        content: "配文",
+        photos: [renderedCover, renderedPage],
+        trustedLocalPhotos: [renderedCover, renderedPage],
+        allowedRoots: [root],
+      }));
+      expect(okResult.draftMediaId).toBe("draft-id");
+      expect(uploaded).toEqual(["cover.png", "article-1.png"]);
+
+      await expect(withWorkerEnv(baseUrl, () => createWechatNewspic({
+        config: PipelineConfigSchema.parse({}),
+        title: "untrusted newspic",
+        content: `配文 ![leak](${untrustedPath})`,
+        photos: [renderedCover],
+        trustedLocalPhotos: [renderedCover],
+        allowedRoots: [root],
+      }))).rejects.toThrow("Local file image paths are not allowed in cloud-worker mode");
+    } finally {
+      relay.stop(true);
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });

@@ -28,12 +28,17 @@ test.each(["uploaded", "generated", "legacy"])("贴图配图优先上传，否�
     }
     return new Response("unexpected request", { status: 500 });
   } });
-  const previous = { config: process.env.PIPELINE_CONFIG_FILE, relay: process.env.ZZHUB_WX_BASE_URL };
+  const previous = {
+    config: process.env.PIPELINE_CONFIG_FILE,
+    relay: process.env.ZZHUB_WX_BASE_URL,
+    allowPrivate: process.env.ZZHUB_ALLOW_PRIVATE_IMAGE_URLS,
+  };
   try {
     const config = join(root, "config.json");
     await writeFile(config, "{}");
     process.env.PIPELINE_CONFIG_FILE = config;
     process.env.ZZHUB_WX_BASE_URL = relay.url.origin;
+    process.env.ZZHUB_ALLOW_PRIVATE_IMAGE_URLS = "1";
     const accounts = new AccountStore(join(root, "accounts.json"));
     await accounts.set({ account: "test-account", appId: "test-app", appSecret: "test-secret", pat: "test-pat", updatedAt: new Date().toISOString() });
     const store = new JobStore(join(root, "jobs.json"));
@@ -77,6 +82,7 @@ test.each(["uploaded", "generated", "legacy"])("贴图配图优先上传，否�
   } finally {
     if (previous.config === undefined) delete process.env.PIPELINE_CONFIG_FILE; else process.env.PIPELINE_CONFIG_FILE = previous.config;
     if (previous.relay === undefined) delete process.env.ZZHUB_WX_BASE_URL; else process.env.ZZHUB_WX_BASE_URL = previous.relay;
+    if (previous.allowPrivate === undefined) delete process.env.ZZHUB_ALLOW_PRIVATE_IMAGE_URLS; else process.env.ZZHUB_ALLOW_PRIVATE_IMAGE_URLS = previous.allowPrivate;
     relay.stop(true);
     await rm(root, { recursive: true, force: true });
   }
