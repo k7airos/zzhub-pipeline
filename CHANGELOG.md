@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.25.3
+
+[compare changes](https://github.com/aatrooox/zzhub-pipeline/compare/v0.25.2...v0.25.3)
+
+### Fixes
+
+- **render:** Let multi newspic short bodies fit on one content page ([60aada3](https://github.com/aatrooox/zzhub-pipeline/commit/60aada3))
+
+### ❤️ Contributors
+
+- Kairos ([@k7airos](https://github.com/k7airos))
+
 ## v0.25.2
 
 [compare changes](https://github.com/aatrooox/zzhub-pipeline/compare/v0.25.1...v0.25.2)
