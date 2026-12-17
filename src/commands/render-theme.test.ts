@@ -161,6 +161,25 @@ describe("cover CLI contract", () => {
     expect((await getTaskByStatePath(state.state_path)).next_action.action).toBe("reset-or-repair");
   });
 
+  test("multi newspic with a short body accepts a single content page", async () => {
+    const state = await preparedTask();
+    state.route = resolveFullRoute("发公众号贴图", { account: "default", contentForm: "newspic", targets: ["wechat"] });
+    state.intent.content_form = "newspic";
+    state.intent.newspic_render = normalizeNewspicRenderSpec({ pagination_mode: "multi", max_pages: 19 });
+    await writeState(state.state_path, state);
+    const seenPath = join(workspace, "seen-min-pages.json");
+    const pluginPath = join(workspace, "one-page-plugin.mjs");
+    await writeFile(pluginPath, `import {writeFile} from "node:fs/promises"; import {join} from "node:path"; export default {name:"one-page",async render(input){await writeFile(${JSON.stringify(seenPath)},JSON.stringify({minPages:input.minPages}));const cover=join(input.state.asset_path,"cover.png");const page=join(input.state.asset_path,"article-01.png");await writeFile(cover,"stub");await writeFile(page,"stub");return {assets:[{kind:"cover",route:input.route,path:cover},{kind:"page",route:input.route,index:1,path:page}],pageCount:1,pages:[{page:1,imageCount:0,imageSources:[]}]}}};`);
+    const config = loadConfig();
+    config.plugins.imageRenderer = pluginPath;
+    saveConfig(config);
+    await render(["--state", state.state_path]);
+    expect(JSON.parse(await readFile(seenPath, "utf8")).minPages).toBe(1);
+    const done = await readState(state.state_path);
+    expect(done.phase.render.status).toBe("done");
+    expect(done.intent.newspic_render?.min_pages).toBe(1);
+  });
+
   test("plugin process exit stops the task and releases the lock for explicit retry", async () => {
     const state = await preparedTask();
     const pluginPath = join(workspace, "crash-plugin.mjs");

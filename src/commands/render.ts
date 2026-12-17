@@ -49,12 +49,9 @@ import type { MonitorProgress } from "../monitor/types";
 import { PluginExecutionError } from "../plugin-runtime";
 import { copyRenderedCover } from "../rendered-cover";
 
+// multi 只表示「封面 + 内容页」，不强加页数下限：短正文先排满一页，避免被拆成多张半页。
 function getNewspicRenderSpec(state: WorkflowState): NewspicRenderSpec {
-  const spec = normalizeNewspicRenderSpec(state.intent.newspic_render);
-  return {
-    ...spec,
-    min_pages: Math.max(spec.min_pages, spec.pagination_mode === "multi" ? 2 : 1),
-  };
+  return normalizeNewspicRenderSpec(state.intent.newspic_render);
 }
 
 function formatRenderConstraintError(
