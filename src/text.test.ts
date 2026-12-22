@@ -106,6 +106,20 @@ describe("fixCjkSpacing", () => {
     expect(fixCjkSpacing("你好世界")).toBe("你好世界");
   });
 
+  test("does not add spaces around fullwidth punctuation", () => {
+    expect(fixCjkSpacing("发了Sonnet 5.6，两款都没涨价：Opus每百万token")).toBe(
+      "发了 Sonnet 5.6，两款都没涨价：Opus 每百万 token",
+    );
+    expect(fixCjkSpacing("FrontierCode 2.0，Opus（最高档）！GPT？Gemini；A")).toBe(
+      "FrontierCode 2.0，Opus（最高档）！GPT？Gemini；A",
+    );
+    expect(fixCjkSpacing("满，12 月")).toBe("满，12 月");
+  });
+
+  test("still spaces fullwidth digits and letters", () => {
+    expect(fixCjkSpacing("ＡＩ2")).toBe("ＡＩ 2");
+  });
+
   test("handles mixed CJK and numbers", () => {
     expect(fixCjkSpacing("第1章")).toBe("第 1 章");
   });

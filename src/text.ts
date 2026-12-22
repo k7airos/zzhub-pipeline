@@ -64,8 +64,9 @@ export function extractFrontmatter(content: string): string | null {
  */
 export function fixCjkSpacing(text: string): string {
   // CJK Unified Ideographs + common CJK ranges
+  // 全角区只算全角数字和字母；全角标点（，：！？（）等）自带留白，前后不加空格。
   const cjk =
-    /[\u2E80-\u2FFF\u3040-\u309F\u30A0-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uFF01-\uFF60]/;
+    /[\u2E80-\u2FFF\u3040-\u309F\u30A0-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uFF10-\uFF19\uFF21-\uFF3A\uFF41-\uFF5A]/;
 
   const chars = [...text];
   const result: string[] = [];
