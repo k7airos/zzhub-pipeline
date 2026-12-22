@@ -24,13 +24,14 @@
  */
 
 import { readFile } from "fs/promises";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { z } from "zod";
 import { parseArgs, requireArg, optionalArg, flagArg } from "../args";
 import { printResult, renderInit } from "../output";
 import { loadConfig, resolveWorkspaceRoot } from "../config";
 import { resolveFullRoute } from "../routes";
 import { resolveCoverTheme } from "../schema/cover-theme";
+import { resolveNewspicSpecPaths, validateNewspicExternalImages } from "../newspic-sequence";
 import {
   parseAccountName,
   parseContentForm,
@@ -61,7 +62,8 @@ Options:
   --content-origin   user | external | unknown (required)
   --intent-text      Original user request for route/account resolution (optional)
   --account          Explicit account override (optional)
-  --newspic-render-spec-file  JSON file for newspic pagination / page-image intent (optional)
+  --newspic-render-spec-file  JSON file for newspic pagination / page-image intent (optional);
+                       may set cover_image and image_pages (see attach-newspic-spec --help)
   --style-hint       e.g. fact_report (optional)
   --cover-theme      Cover theme ID (optional)
   --article-theme    Standalone Studio JSON or local article theme package (optional)
@@ -110,7 +112,9 @@ Options:
 
   if (newspicRenderSpecFile) {
     const specRaw = JSON.parse(await readFile(newspicRenderSpecFile, "utf-8")) as unknown;
-    newspicRender = normalizeNewspicRenderSpec(specRaw);
+    // 外部封面 / 插图页的相对路径按 spec 文件目录解析，并提前校验在工作区内。
+    newspicRender = resolveNewspicSpecPaths(normalizeNewspicRenderSpec(specRaw), dirname(resolve(newspicRenderSpecFile)));
+    await validateNewspicExternalImages(newspicRender, workspace);
   }
 
   const state = defaultState();

@@ -48,6 +48,7 @@ import { reportProgress } from "../monitor/recorder";
 import type { MonitorProgress } from "../monitor/types";
 import { PluginExecutionError } from "../plugin-runtime";
 import { copyRenderedCover } from "../rendered-cover";
+import { composeNewspicAssets } from "../newspic-sequence";
 
 // multi 只表示「封面 + 内容页」，不强加页数下限：短正文先排满一页，避免被拆成多张半页。
 function getNewspicRenderSpec(state: WorkflowState): NewspicRenderSpec {
@@ -391,7 +392,15 @@ Options:
       );
     });
   }
-  state.images.render_assets = routeAssets;
+  // 贴图可用外部成品封面替换渲染封面，并在文字页之间插入纯图片页。
+  state.images.render_assets = routePrimary === "wechat-newspic"
+    ? await composeNewspicAssets({
+      spec: newspicRenderSpec,
+      workspaceRoot: state.workspace_root,
+      outputDir,
+      assets: routeAssets,
+    })
+    : routeAssets;
   }
   } catch (error) {
     const friendly = formatRenderConstraintError(error, {

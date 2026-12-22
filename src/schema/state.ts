@@ -151,6 +151,12 @@ const NewspicPageSpecSchema = z.object({
   note: trimmedStringOrNull,
 });
 
+const NewspicImagePageSchema = z.object({
+  after_page: intFromUnknown(0).pipe(z.number().min(0)),
+  path: z.string().trim().min(1),
+  note: trimmedStringOrNull,
+});
+
 export const NewspicRenderSpecSchema = z.object({
   pagination_mode: NewspicPaginationModeSchema,
   min_pages: intFromUnknown(1).pipe(z.number().min(1)),
@@ -172,6 +178,13 @@ export const NewspicRenderSpecSchema = z.object({
     .array(NewspicPageSpecSchema)
     .default([])
     .transform((arr) => [...arr].sort((a, b) => a.page - b.page)),
+  /** 外部成品封面（PNG，3:4），替换 Typeset 渲染的封面；为空则用渲染封面。 */
+  cover_image: z.preprocess(
+    (val) => (typeof val === "string" && val.trim().length > 0 ? val.trim() : undefined),
+    z.string().optional(),
+  ),
+  /** 插在文字页之间的纯图片页；after_page=0 表示紧跟封面，同一位置按数组顺序排列。 */
+  image_pages: z.array(NewspicImagePageSchema).optional(),
 });
 
 const AccountVisualParamsSchema = z.object({
