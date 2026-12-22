@@ -7,7 +7,7 @@
       "dependencies": {
         "@akairos/milkdown-article-plugins": "^0.1.8",
         "@akairos/myno": "0.4.8",
-        "@akairos/typeset-studio": "0.5.1",
+        "@akairos/typeset-studio": "0.5.3",
         "@chenglou/pretext": "0.0.8",
         "@happy-dom/global-registrator": "21.0.3",
         "happy-dom": "21.0.3",
@@ -33,7 +33,7 @@
 
     "@akairos/myno": ["@akairos/myno@0.4.8", "", { "dependencies": { "@akairos/milkdown-article-plugins": "^0.1.8", "juice": "^12.2.0", "postcss-selector-parser": "7.1.6" }, "peerDependencies": { "@milkdown/crepe": "^7.21.2", "@milkdown/kit": "^7.21.2" } }, "sha512-6y0m1HUuylsRgevefOs4epY4HtSv8oMjux6qaUz1w+rlA11zDc8p0hF2l/6tpIPvGYemmzbr4omb/4kIocNREQ=="],
 
-    "@akairos/typeset-studio": ["@akairos/typeset-studio@0.5.1", "", { "dependencies": { "@chenglou/pretext": "^0.0.8", "@napi-rs/canvas": "^1.0.10", "hono": "^4.7.4", "lucide-react": "^1.16.0", "react": "^19.0.0", "react-dom": "^19.0.0" }, "bin": { "typeset": "dist/lib/cli.js" } }, "sha512-EtaTt8Qct09tZTV/k5m35ZvM6MbLXfXO415AbA0Ho65UssrWQ5pMX68LjOcppJz5RddwWDbrmILFeDb+pJtuTg=="],
+    "@akairos/typeset-studio": ["@akairos/typeset-studio@0.5.3", "", { "dependencies": { "@chenglou/pretext": "^0.0.8", "@napi-rs/canvas": "^1.0.10", "hono": "^4.7.4", "lucide-react": "^1.16.0", "react": "^19.0.0", "react-dom": "^19.0.0" }, "bin": { "typeset": "dist/lib/cli.js" } }, "sha512-xz7Nfa/svPhBzF1oFS8F8weRecZ6h4pF/zw9lF6BhTE9HkDx0XToV84m/QWjkH0CN5YQRPGNyWGFURCrLuUx+g=="],
 
     "@babel/helper-string-parser": ["@babel/helper-string-parser@7.27.1", "", {}, "sha512-qMlSxKbpRlAridDExk92nSobyDdpPijUq2DW6oDnUqd0iOGxmQjyqhMIihI9+zv4LPyZdRje2cavWPbCbWm3eA=="],
 
