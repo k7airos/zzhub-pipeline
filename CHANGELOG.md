@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.26.0
+
+[compare changes](https://github.com/aatrooox/zzhub-pipeline/compare/v0.25.3...v0.26.0)
+
+### Features
+
+- **newspic:** Support finished cover and image-only pages in the render order ([8788f03](https://github.com/aatrooox/zzhub-pipeline/commit/8788f03))
+
+### Fixes
+
+- **text:** Stop adding spaces around fullwidth punctuation in CJK spacing ([10cfc0c](https://github.com/aatrooox/zzhub-pipeline/commit/10cfc0c))
+
+### Build
+
+- **deps:** Bump @akairos/typeset-studio to 0.5.3 ([69ff760](https://github.com/aatrooox/zzhub-pipeline/commit/69ff760))
+
+### ❤️ Contributors
+
+- Kairos ([@k7airos](https://github.com/k7airos))
+
 ## v0.25.3
 
 [compare changes](https://github.com/aatrooox/zzhub-pipeline/compare/v0.25.2...v0.25.3)
