@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.27.0
+
+[compare changes](https://github.com/aatrooox/zzhub-pipeline/compare/v0.26.0...v0.27.0)
+
+### Features
+
+- **article-theme:** Add SVG motion components, presets and diagnostics ([d0fc1d0](https://github.com/aatrooox/zzhub-pipeline/commit/d0fc1d0))
+
+### ❤️ Contributors
+
+- Kairos ([@k7airos](https://github.com/k7airos))
+
 ## v0.26.0
 
 [compare changes](https://github.com/aatrooox/zzhub-pipeline/compare/v0.25.3...v0.26.0)
