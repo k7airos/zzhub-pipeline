@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import * as mynoStyle from "@akairos/myno/style-config";
 import { readArticleTheme } from "../article-theme";
 import { buildWechatExportDiagnostics, collectStrippedCssWarnings } from "./wechat-export";
 
@@ -88,6 +89,30 @@ describe("article-theme CLI", () => {
     expect(validateRes.exitCode).toBe(0);
     expect(JSON.parse(validateRes.stdout).hash).toBe(loaded.hash);
   });
+});
+
+// 动效套装随 myno 发布；依赖仍是 0.4.8 时跳过。
+describe.skipIf(!("MOTION_PRESETS" in mynoStyle))("article-theme motion presets", () => {
+  test("--presets lists the five sets and --schema covers every component", () => {
+    const presets = JSON.parse(runCli(["article-theme", "--presets"]).stdout).motionPresets;
+    expect(presets.map((preset: { id: string }) => preset.id)).toEqual(["geek-terminal", "editorial-calm", "playful-egg", "minimal-pulse", "off"]);
+    const { schema, dataWechatNodes } = JSON.parse(runCli(["article-theme", "--schema"]).stdout);
+    const fields = schema.properties.structure.properties;
+    for (const key of mynoStyle.MOTION_KEYS) expect(Object.keys(fields[key].properties)).toContain("enabled");
+    for (const node of ["header-banner", "heading-badge", "motion-divider", "quote-motion", "easter-egg"]) expect(dataWechatNodes).toContain(node);
+  });
+
+  test("--init --motion writes a valid theme for every set and rejects unknown ids", async () => {
+    for (const { id, structure } of mynoStyle.MOTION_PRESETS) {
+      const outFile = join(workDir, `${id}.json`);
+      const res = runCli(["article-theme", "--init", outFile, "--motion", id]);
+      expect({ id, exitCode: res.exitCode, stderr: res.stderr }).toEqual({ id, exitCode: 0, stderr: "" });
+      expect((await readArticleTheme(outFile)).manifest.structure).toMatchObject(structure as object);
+    }
+    const unknown = runCli(["article-theme", "--init", join(workDir, "x.json"), "--motion", "nope"]);
+    expect(unknown.exitCode).not.toBe(0);
+    expect(unknown.stderr + unknown.stdout).toContain("geek-terminal");
+  }, 20_000);
 });
 
 describe("wechat-export --engine and --diagnostics", () => {

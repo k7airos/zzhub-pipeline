@@ -30,7 +30,7 @@ import { renderDashboardHtml, renderFailedEntryHtml } from "./ui";
 import { buildWechatPreviewShell, resolveWechatArticleTheme, rewriteRelativeImagePaths } from "../index";
 import { getPluginDocs } from "@akairos/milkdown-article-plugins";
 import { readArticleTheme, validateArticleThemeCss } from "../../article-theme";
-import { PipelineConfigSchema, WechatExportThemeOverridesSchema, WechatStructureOverridesSchema } from "../../schema/config";
+import { MotionStructureSchema, PipelineConfigSchema, WechatExportThemeOverridesSchema, WechatStructureOverridesSchema } from "../../schema/config";
 import { loadConfig, saveConfig, getPipelineConfigPath, resolveConfigRelativePath } from "../../config";
 import { WECHAT_PREVIEW_DIR } from "../../runtime-paths";
 import { resolveMarkdownRenderer } from "../../adapter-loader";
@@ -38,12 +38,21 @@ import type { MarkdownStudioAssets } from "../../adapter-types";
 import type { PreviewRegisterInput } from "./types";
 
 /** 保存入口先校验完整请求，避免写入 CLI 无法加载的配置。 */
+const motionShape = MotionStructureSchema.shape;
+
 const StudioSaveSchema = z.object({
   account: z.string().trim().regex(/^[a-zA-Z0-9._-]+$/).optional(),
   editorVars: z.record(z.string(), z.string()).optional(),
   exportTheme: WechatExportThemeOverridesSchema.strict().optional(),
   syntaxPresets: z.record(z.string(), z.string()).optional(),
-  structure: WechatStructureOverridesSchema.strict().optional(),
+  // 动效组件传 null 表示移除账号里已保存的配置。
+  structure: WechatStructureOverridesSchema.extend({
+    headerBanner: motionShape.headerBanner.nullable(),
+    headingBadge: motionShape.headingBadge.nullable(),
+    motionDivider: motionShape.motionDivider.nullable(),
+    quoteMotion: motionShape.quoteMotion.nullable(),
+    easterEgg: motionShape.easterEgg.nullable(),
+  }).strict().optional(),
   customCss: z.string().optional(),
 }).strict();
 
@@ -343,7 +352,9 @@ export async function startPreviewServer(
           account.theme.syntaxPresets = body.syntaxPresets;
         }
         if (body.structure) {
-          account.theme.structure = { ...account.theme.structure, ...body.structure };
+          account.theme.structure = WechatStructureOverridesSchema.parse(Object.fromEntries(
+            Object.entries({ ...account.theme.structure, ...body.structure }).filter(([, value]) => value !== null),
+          ));
         }
 
         if (typeof body.customCss === "string") {

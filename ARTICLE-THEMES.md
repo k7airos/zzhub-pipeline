@@ -62,12 +62,77 @@ WeChat Visual Studio 的「导出配置」下载独立 `wechat-style.json`，同
 
 样式继续使用 `.milkdown .editor` 和已有元素节点。可选结构插入真实文本节点，微信公众号不需要 CSS 伪元素或计数器：
 
-- `heading-label`、`heading-number`、`heading-text`：二级标题结构。
+- `heading-label`、`heading-number`、`heading-text`：二级标题结构；启用徽章时 `heading-number` 换成 `heading-badge`。
 - `quote-label`：引用标签。
 - `image-block`、`image-caption`：图片与图注。
 - `code-block`、`code-language`、`inline-code`：代码。
 
 对应选择器如 `.milkdown .editor [data-wechat-node="heading-number"]`。最终导出将样式内联，清除临时属性和不支持的布局，正文仍可选择复制。模板应使用微信支持的 block/inline/table 布局，不依赖 flex/grid、脚本、伪元素或联网字体。
+
+## 动效组件
+
+`structure` 可声明五个动效组件，独立 JSON、目录模板和账号 `theme.structure` 通用；不写就没有动效，旧样式的导出结果不变。需要 0.5.0 及以上的 `@akairos/myno`，版本不支持时 `wechat-export --diagnostics` 会提示。
+
+| 字段 | 位置 | 点击反馈 |
+| --- | --- | --- |
+| `headerBanner` | 全文最前面 | 弹出一句话，几秒后收回 |
+| `headingBadge` | H2 编号，需 `numberedHeadings: true` | 晃动、旋转、回弹或弹出 |
+| `motionDivider` | 替换正文的 `---` | 加速或亮起，可换一句文字 |
+| `quoteMotion` | 引用标签与提示卡标题旁 | 无 |
+| `easterEgg` | 相关链接之后、署名之前 | 打开后逐张翻卡，停手自动复位 |
+
+### 套装
+
+`zzp article-theme --presets` 的 `motionPresets` 列出五套现成组合，`--init` 可直接套用：
+
+```bash
+zzp article-theme --init ./wechat-style.json --pack slate --motion geek-terminal
+```
+
+| ID | 组成 | 示例文章体积 |
+| --- | --- | --- |
+| `geek-terminal` | 五个组件全开，终端风格 | 约 34 KB |
+| `editorial-calm` | 题头、呼吸编号、星芒分割线、引用星芒 | 约 8 KB |
+| `playful-egg` | 胶囊编号、波浪圆点、单击彩蛋；无横幅 | 约 18 KB |
+| `minimal-pulse` | 细状态栏、圆形编号、流光轨道、脉冲点 | 约 9 KB |
+| `off` | 全部关闭 | 0 |
+
+体积按三个 H2、两条分割线的示例文章测得。含横幅的套装以「你的公众号」占位，发布前要改 `headerBanner.brand`，诊断也会提醒。
+
+### 字段
+
+| 组件 | 字段 | 取值（首项为默认） |
+| --- | --- | --- |
+| `headerBanner` | `variant` | `terminal` / `editorial` / `pulse-card` / `minimal-ticker` |
+| | `brand` | 必填，≤ 10 |
+| | `subtitle` | ≤ 16 |
+| | `slogans` | 2–4 条，各 ≤ 16 |
+| | `sloganMotion` | `auto` / `typewriter` / `fade` |
+| | `icon` | `terminal` / `spark` / `pulse` / `none` |
+| | `clickReveal` | `{ header?: ≤ 16, text: ≤ 18, durationSeconds?: 1.5–6 }`，默认 2.75 秒 |
+| `headingBadge` | `shape` | `circle` / `pill` / `square` / `diamond` / `tag` |
+| | `motion` | `roll` / `breathe` / `pulse` / `float` / `flip` / `none` |
+| | `clickMotion` | `shake` / `spin` / `bounce` / `pop` / `none` |
+| | `decoration` | `none` / `equalizer` / `spark` / `pulse-dot` / `scan-bar` / `chevron` |
+| `motionDivider` | `variant` | `pulse-rail` / `boost-bar` / `wave-dots` / `scan-line` / `spark-split` |
+| | `label`、`boostLabel` | 平时与点击后的文字，各 ≤ 10 |
+| `quoteMotion` | `variant` | `pulse-dot` / `scan-bar` / `spark` / `equalizer` / `none` |
+| `easterEgg` | `trigger` | `double-click` / `single-click` |
+| | `icon` | `egg` / `cat` / `terminal` / `spark` / `gift` / `ticket` / `none` |
+| | `transition` | `wipe` / `glitch-slice` / `split-door` / `pixel-rain` / `curtain` / `fade` / `none` |
+| | `prompt`、`label` | 待机文案 ≤ 12，右侧署名 ≤ 10 |
+| | `cards` | 必填，2–6 张 `{ label?: ≤ 16, text: ≤ 24 }` |
+| | `resetSeconds`、`doubleClickSeconds` | 2–15（默认 5）、0.3–1（默认 0.5） |
+
+- 文字上限按单行宽度计：汉字算 1，半角字符算 0.56。超出时校验报错，不会截断。
+- 每个组件都支持 `enabled: false` 临时关闭，以及 `accentColor`；除 `quoteMotion` 外还支持 `background` 和 `color`。颜色写 `#RGB` 或 `#RRGGBB`。
+- 颜色省略时跟随主题：强调色取 `--brand`，深色底取 `h2Color`，文字色按底色明暗选择。标题本身是品牌色底时，徽章自动反色。
+- `clickShake: false` 仍可用，等同 `clickMotion: "none"`。
+- 间距可用 `[data-wechat-node="header-banner"]`、`heading-badge`、`motion-divider`、`quote-motion`、`easter-egg` 调整。
+
+Studio 的「动效与交互」面板可以点选套装、逐项微调，并在预览区直接点击试玩。`--diagnostics` 的 `motion` 节给出各组件数量、SVG 总字节和警告；超过 45 KB 时提示占用最多的组件。
+
+组件只用内联 SVG 与 SMIL，不含脚本、`@keyframes` 或 `id`；正文里手写的 SVG 仍会被清理。完整示例见 [examples/article-motion](./examples/article-motion/wechat-style.json)，四套预设的成品在其 [presets](./examples/article-motion/presets) 目录。
 
 ## 语法验收
 

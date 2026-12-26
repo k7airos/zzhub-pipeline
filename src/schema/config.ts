@@ -51,6 +51,76 @@ const WechatExportThemeOverridesSchema = z.object({
   bodyParagraphSpacing: z.string().optional(),
 });
 
+const motionColor = z.string().regex(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, "必须为 #RGB 或 #RRGGBB 颜色");
+
+/** 动效文字为单行 SVG，不会换行；全角字符计 1，半角计 0.56，与 myno 的排版估算一致。 */
+const singleLine = (units: number) => z.string().trim().max(Math.floor(units / 0.56)).refine(
+  (value) => [...value].reduce((sum, char) => sum + (char.codePointAt(0)! < 0x2e80 && !/\p{Extended_Pictographic}/u.test(char) ? 0.56 : 1), 0) <= units,
+  `单行放不下，最多约 ${units} 个汉字`,
+);
+
+const motionColors = { background: motionColor.optional(), color: motionColor.optional(), accentColor: motionColor.optional() };
+
+/**
+ * 五个动效组件。字段、枚举和上下限与 @akairos/myno/style-config 的 MOTION_SPEC 一一对应，
+ * 由 motion.test.ts 比对；颜色省略时继承主题。
+ */
+export const MotionStructureSchema = z.object({
+  /** 页首动态名片横幅。 */
+  headerBanner: z.object({
+    enabled: z.boolean().optional(),
+    variant: z.enum(["terminal", "editorial", "pulse-card", "minimal-ticker"]).optional(),
+    brand: singleLine(10).min(1),
+    subtitle: singleLine(16).optional(),
+    slogans: z.array(singleLine(16).min(1)).min(2).max(4).optional(),
+    sloganMotion: z.enum(["auto", "typewriter", "fade"]).optional(),
+    icon: z.enum(["terminal", "spark", "pulse", "none"]).optional(),
+    clickReveal: z.object({
+      header: singleLine(16).optional(),
+      text: singleLine(18).min(1),
+      durationSeconds: z.number().min(1.5).max(6).optional(),
+    }).strict().optional(),
+    ...motionColors,
+  }).strict().optional(),
+  /** H2 动态编号徽章，需同时设置 numberedHeadings: true。 */
+  headingBadge: z.object({
+    enabled: z.boolean().optional(),
+    shape: z.enum(["circle", "pill", "square", "diamond", "tag"]).optional(),
+    motion: z.enum(["roll", "breathe", "pulse", "float", "flip", "none"]).optional(),
+    clickMotion: z.enum(["shake", "spin", "bounce", "pop", "none"]).optional(),
+    clickShake: z.boolean().optional(),
+    decoration: z.enum(["none", "equalizer", "spark", "pulse-dot", "scan-bar", "chevron"]).optional(),
+    ...motionColors,
+  }).strict().optional(),
+  /** 把 Markdown 的 --- 画成动效分割线。 */
+  motionDivider: z.object({
+    enabled: z.boolean().optional(),
+    variant: z.enum(["boost-bar", "pulse-rail", "wave-dots", "scan-line", "spark-split"]).optional(),
+    label: singleLine(10).optional(),
+    boostLabel: singleLine(10).optional(),
+    ...motionColors,
+  }).strict().optional(),
+  /** 引用标签与提示卡标题旁的小图标。 */
+  quoteMotion: z.object({
+    enabled: z.boolean().optional(),
+    variant: z.enum(["none", "pulse-dot", "scan-bar", "spark", "equalizer"]).optional(),
+    accentColor: motionColor.optional(),
+  }).strict().optional(),
+  /** 文末互动彩蛋条。 */
+  easterEgg: z.object({
+    enabled: z.boolean().optional(),
+    trigger: z.enum(["double-click", "single-click"]).optional(),
+    icon: z.enum(["egg", "cat", "terminal", "spark", "gift", "ticket", "none"]).optional(),
+    prompt: singleLine(12).optional(),
+    label: singleLine(10).optional(),
+    cards: z.array(z.object({ label: singleLine(16).optional(), text: singleLine(24).min(1) }).strict()).min(2).max(6),
+    resetSeconds: z.number().min(2).max(15).optional(),
+    doubleClickSeconds: z.number().min(0.3).max(1).optional(),
+    transition: z.enum(["wipe", "glitch-slice", "split-door", "pixel-rain", "curtain", "fade", "none"]).optional(),
+    ...motionColors,
+  }).strict().optional(),
+});
+
 /** 账号可保存的正文结构选项。 */
 const WechatStructureOverridesSchema = z.object({
   numberedHeadings: z.boolean().optional(),
@@ -60,6 +130,7 @@ const WechatStructureOverridesSchema = z.object({
     title: z.string().optional(),
     icon: z.string().optional(),
   })).optional(),
+  ...MotionStructureSchema.shape,
 });
 
 const WechatThemeOverridesSchema = withObjectDefault(

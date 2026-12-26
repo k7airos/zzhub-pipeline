@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, readFile, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { dirname, join } from "path";
-import { fileURLToPath, pathToFileURL } from "url";
+import { fileURLToPath } from "url";
 import { PNG } from "pngjs";
 import mynoAdapter from "@akairos/myno/adapter";
 import { getWechatPreviewTheme } from "@akairos/myno/style-config";
@@ -71,7 +71,12 @@ describe("semantic WeChat HTML export", () => {
     const studioAssets = await mynoAdapter.studio();
     const studio = await readFile(join(studioAssets.root, studioAssets.entry), "utf8");
     const theme = getWechatPreviewTheme("default");
-    const html = studio.replace('src="/studio.js"', `src="${pathToFileURL(join(studioAssets.root, "studio.js")).href}"`)
+    // 模块脚本不能从 file:// 加载，临时用本地服务提供 Studio 资源。
+    using assets = Bun.serve({
+      port: 0, hostname: "127.0.0.1",
+      fetch: (request) => new Response(Bun.file(join(studioAssets.root, new URL(request.url).pathname)), { headers: { "access-control-allow-origin": "*" } }),
+    });
+    const html = studio.replaceAll("../../", assets.url.href)
       .replace("<head>", `<head><script>
 window.fetch = async (url, options) => {
   if (String(url).includes('save-config')) {

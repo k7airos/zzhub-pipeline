@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": 1,
+  "id": "motion-geek-terminal",
+  "name": "动效套装示例 geek-terminal",
+  "version": "1.0.0",
+  "description": "终端打字机横幅、方块编号和点击加速的分割条，适合技术实测",
+  "stylesheet": "article.css",
+  "sample": "example.md",
+  "preview": "preview.html",
+  "license": "LICENSE.txt",
+  "assets": [],
+  "editorVars": {
+    "--background": "0 0% 100%",
+    "--foreground": "240 10% 3.9%",
+    "--card": "0 0% 100%",
+    "--card-foreground": "240 10% 3.9%",
+    "--muted": "210 14% 96%",
+    "--muted-foreground": "215 8% 42%",
+    "--primary-foreground": "0 0% 100%",
+    "--border": "220 10% 86%",
+    "--primary": "220 9% 10%",
+    "--ring": "220 9% 10%",
+    "--accent": "210 14% 96%",
+    "--accent-foreground": "220 9% 10%",
+    "--brand": "#2563eb",
+    "--brand-soft": "#ca6093",
+    "--brand-bg": "rgba(37, 99, 235, 0.08)",
+    "--brand-bg-deep": "rgba(37, 99, 235, 0.12)",
+    "--text": "#1e293b",
+    "--text-soft": "#6f696b",
+    "--text-mid": "#4d484a",
+    "--divider": "#e2e8f0",
+    "--bg-page": "#ffffff",
+    "--bg-warm": "#faf7f8"
+  },
+  "exportTheme": {
+    "containerStyle": "max-width: 100%; margin: 0; padding: 10px 4px 30px; background: #ffffff; box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Source Han Sans SC', sans-serif; font-size: 16px; color: #292526; overflow-wrap: break-word; word-break: break-word; line-height: 1.84; letter-spacing: 0.012em; -webkit-text-size-adjust: 100%; text-size-adjust: 100%",
+    "footerText": "",
+    "footerStyle": "margin-top: 32px; text-align: center; font-size: 12px; line-height: 1.6; letter-spacing: 0.08em; color: #716a6d",
+    "fontFamily": "-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Source Han Sans SC', sans-serif",
+    "bodyColor": "#1e293b",
+    "mutedColor": "#6f696b",
+    "h2Color": "#0f172a",
+    "h3Color": "#334155",
+    "primaryColor": "#2563eb",
+    "dividerColor": "#e2e8f0",
+    "blockquoteBorderColor": "#3b82f6",
+    "bodyLineHeight": "1.82",
+    "bodyLetterSpacing": "0.01em",
+    "bodyFontSize": "16px",
+    "bodyParagraphSpacing": "1.2em"
+  },
+  "css": "",
+  "syntaxPresets": {
+    "h2": "bottom-line",
+    "h3": "left-bar"
+  },
+  "structure": {
+    "numberedHeadings": true,
+    "headingLabel": "",
+    "quoteLabel": "",
+    "headerImage": null,
+    "headerBanner": {
+      "variant": "terminal",
+      "brand": "示例公众号",
+      "subtitle": "实测笔记",
+      "slogans": [
+        "把工具用到底",
+        "踩过的坑都写下来",
+        "代码和结论一起给"
+      ],
+      "icon": "terminal",
+      "clickReveal": {
+        "header": "收到一次点击",
+        "text": "继续往下读，有干货",
+        "durationSeconds": 2.75
+      }
+    },
+    "headingBadge": {
+      "shape": "square",
+      "motion": "roll",
+      "clickMotion": "shake",
+      "decoration": "equalizer"
+    },
+    "motionDivider": {
+      "variant": "boost-bar",
+      "label": "点我加速",
+      "boostLabel": "全速前进"
+    },
+    "quoteMotion": {
+      "variant": "scan-bar"
+    },
+    "easterEgg": {
+      "trigger": "double-click",
+      "icon": "terminal",
+      "prompt": "双击运行彩蛋",
+      "cards": [
+        {
+          "label": "运行结果",
+          "text": "你读完了全文，退出码为 0"
+        },
+        {
+          "label": "冷知识",
+          "text": "这条彩蛋没有用到一行脚本"
+        },
+        {
+          "text": "下一篇见"
+        }
+      ],
+      "resetSeconds": 5,
+      "doubleClickSeconds": 0.5,
+      "transition": "glitch-slice"
+    }
+  }
+}

@@ -11,6 +11,7 @@ import {
   applyStylePack,
   normalizeStyleConfig,
 } from "@akairos/myno/style-config";
+import * as mynoStyle from "@akairos/myno/style-config";
 import { flagArg, optionalArg, parseArgs, requireArg } from "../args";
 import { ArticleThemeSchema, readArticleTheme, snapshotArticleTheme } from "../article-theme";
 import { printResult } from "../output";
@@ -24,16 +25,19 @@ const WECHAT_DATA_NODES = [
   "code-block-code",
   "code-language",
   "divider",
+  "easter-egg",
   "external-link",
   "footer",
   "footer-text",
   "hard-break",
+  "header-banner",
   "heading-1",
   "heading-2",
   "heading-3",
   "heading-4",
   "heading-5",
   "heading-6",
+  "heading-badge",
   "heading-label",
   "heading-number",
   "heading-text",
@@ -44,9 +48,11 @@ const WECHAT_DATA_NODES = [
   "internal-link",
   "link-marker",
   "list-item",
+  "motion-divider",
   "ordered-list",
   "paragraph",
   "quote-label",
+  "quote-motion",
   "reference-item",
   "references",
   "references-list",
@@ -65,6 +71,9 @@ function sanitizeThemeId(raw: string): string {
     .slice(0, 64);
   return cleaned || "custom-article-theme";
 }
+
+/** 动效套装由 myno 提供；0.4.8 及更早版本没有这个导出，按空列表处理，不影响其他命令。 */
+const MOTION_PRESETS = mynoStyle.MOTION_PRESETS ?? [];
 
 function buildSchemaOutput() {
   return {
@@ -88,6 +97,7 @@ function buildPresetsOutput() {
     stylePacks: STYLE_PACKS,
     colorPalettes: COLOR_PALETTES,
     syntaxCategories: SYNTAX_CATEGORIES,
+    motionPresets: MOTION_PRESETS,
     editorVars: defaults.editorVars,
     exportTheme: defaults.exportTheme,
   };
@@ -102,16 +112,17 @@ Usage:
   zzp article-theme --path <Studio 独立 JSON、模板目录或 manifest.json> [--install <本地模板库>]
   zzp article-theme --schema
   zzp article-theme --presets
-  zzp article-theme --init <out.json> [--pack <id>] [--palette <id>] [--id <id>] [--name <name>] [--footer <text>]
+  zzp article-theme --init <out.json> [--pack <id>] [--palette <id>] [--motion <id>] [--id <id>] [--name <name>] [--footer <text>]
 
 Options:
   --path       校验指定模板目录、manifest.json 或独立 wechat-style.json
   --install    与 --path 配合，复制到内容寻址的本地模板库
   --schema     输出 ArticleThemeSchema JSON Schema、允许的 CSS 属性、data-wechat-node 钩子及安全规则
-  --presets    输出内置 stylePacks、colorPalettes、syntaxCategories 及默认 editorVars/exportTheme
+  --presets    输出内置 stylePacks、colorPalettes、syntaxCategories、motionPresets 及默认 editorVars/exportTheme
   --init       按可选 pack/palette 脚手架生成可通过校验的独立 wechat-style.json
   --pack       --init 时应用的 stylePack ID
   --palette    --init 时应用的 colorPalette ID
+  --motion     --init 时应用的动效套装 ID；含页首横幅的套装需把 headerBanner.brand 改成真实名称
   --id         --init 时自定义模板 ID
   --name       --init 时自定义模板显示名称
   --footer     --init 时设置文末署名（exportTheme.footerText）
@@ -157,6 +168,12 @@ Options:
       style = applyColorPalette(style, selectedPalette);
     }
 
+    const motionId = optionalArg(parsed, "motion");
+    const motion = MOTION_PRESETS.find((item) => item.id === motionId);
+    if (motionId && !motion) {
+      throw new Error(`Unknown motion preset: ${motionId}. Available: ${MOTION_PRESETS.map((p) => p.id).join(", ") || "none (upgrade @akairos/myno)"}`);
+    }
+
     const cleanExportTheme: Record<string, string> = {};
     for (const [k, v] of Object.entries(style.exportTheme)) {
       if (typeof v === "string") cleanExportTheme[k] = v;
@@ -189,6 +206,7 @@ Options:
         headerImage: null,
         ...(style.structure?.headerImageUrl !== undefined ? { headerImageUrl: style.structure.headerImageUrl } : {}),
         ...(style.structure?.calloutPresets ? { calloutPresets: style.structure.calloutPresets } : {}),
+        ...motion?.structure,
       },
     });
 

@@ -7,9 +7,10 @@ import { commandError, type CommandOutcome } from "../command-outcome";
 import { reportProgress } from "../monitor/recorder";
 import { loadConfig, resolveConfigRelativePath } from "../config";
 import { resolveMarkdownRenderer } from "../adapter-loader";
-import { WechatExportError } from "../wechat-preview";
+import { resolveWechatArticleTheme, WechatExportError } from "../wechat-preview";
 import { resolveArticleExportEngine, type ArticleExportEngine } from "../wechat-preview/dom-export";
 import { WECHAT_ALLOWED_DISPLAY_VALUES, WECHAT_ALLOWED_STYLE_PROPERTIES } from "@akairos/myno/style-config";
+import * as mynoStyle from "@akairos/myno/style-config";
 import { registerPreviewEntry } from "../wechat-preview/server";
 import { readArticleTheme } from "../article-theme";
 
@@ -20,6 +21,81 @@ export interface WechatExportDiagnostics {
   headingCount: number;
   externalImageCount: number;
   charCount: number;
+  /** 仅在样式配置声明了动效时给出。 */
+  motion?: WechatMotionDiagnostics;
+}
+
+export interface WechatMotionDiagnostics {
+  headerBanners: number;
+  headingBadges: number;
+  motionDividers: number;
+  quoteMotions: number;
+  easterEggs: number;
+  svgBytes: number;
+  warnings: string[];
+}
+
+/** 只取诊断所需字段，不依赖所装 myno 版本的类型。 */
+interface DeclaredMotion {
+  numberedHeadings?: boolean;
+  headerBanner?: { enabled?: boolean; brand?: string };
+  headingBadge?: { enabled?: boolean };
+  motionDivider?: { enabled?: boolean };
+  quoteMotion?: { enabled?: boolean; variant?: string };
+  easterEgg?: { enabled?: boolean };
+}
+
+/** 超过后手机端首屏和滚动会变慢，也会挤占正文体积，仅提醒不拦截。 */
+const MOTION_SIZE_HINT_BYTES = 45 * 1024;
+const UPGRADE_HINT = "请确认 markdownRenderer 使用支持动效的 @akairos/myno";
+
+/** 组件键 → 诊断字段、中文名，以及声明了却没有导出时最可能的原因。 */
+const MOTION_COMPONENTS = {
+  headerBanner: { count: "headerBanners", name: "页首横幅", missing: UPGRADE_HINT },
+  headingBadge: { count: "headingBadges", name: "标题徽章", missing: `正文没有二级标题；若有，${UPGRADE_HINT}` },
+  motionDivider: { count: "motionDividers", name: "分割线", missing: `正文没有 --- 分割线；若有，${UPGRADE_HINT}` },
+  quoteMotion: { count: "quoteMotions", name: "引用微动效", missing: `正文没有引用块或提示卡；若有，${UPGRADE_HINT}` },
+  easterEgg: { count: "easterEggs", name: "彩蛋条", missing: UPGRADE_HINT },
+} as const;
+
+/** 公众号会剥掉脚本、样式表和 id；动效 SVG 出现依赖它们的写法即视为不安全。 */
+export function buildMotionDiagnostics(html: string, structure: DeclaredMotion | undefined): WechatMotionDiagnostics | undefined {
+  const isOn = (key: keyof typeof MOTION_COMPONENTS) => {
+    const config = structure?.[key];
+    if (!config || config.enabled === false) return false;
+    if (key === "headingBadge") return !!structure?.numberedHeadings;
+    return key !== "quoteMotion" || structure?.quoteMotion?.variant !== "none";
+  };
+  const declared = (Object.keys(MOTION_COMPONENTS) as Array<keyof typeof MOTION_COMPONENTS>).filter(isOn);
+  if (!declared.length) return undefined;
+
+  const svgs = html.match(/<svg\b[\s\S]*?<\/svg>/gi) ?? [];
+  const bytes = (items: string[]) => items.reduce((sum, svg) => sum + Buffer.byteLength(svg), 0);
+  const of = (key: string) => svgs.filter((svg) => svg.slice(0, svg.indexOf(">")).includes(` data-motion="${key}"`));
+  const counts = { headerBanners: 0, headingBadges: 0, motionDividers: 0, quoteMotions: 0, easterEggs: 0 };
+  const warnings: string[] = [];
+  const sizes: Array<{ name: string; count: number; bytes: number }> = [];
+  for (const key of declared) {
+    const { count, name, missing } = MOTION_COMPONENTS[key];
+    const items = of(key);
+    counts[count] = items.length;
+    sizes.push({ name, count: items.length, bytes: bytes(items) });
+    if (!items.length) warnings.push(`已声明 ${key} 但未导出：${missing}`);
+  }
+  // 去掉文字和 aria-label，用户文案里出现 id= 之类的字样不算。
+  const markup = svgs.map((svg) => svg.replace(/\saria-label="[^"]*"/g, "").replace(/>[^<]+</g, "><"));
+  if (markup.some((svg) => /<(?:script|style|foreignObject|use|image)\b|\s(?:id|on\w+|(?:xlink:)?href)\s*=|url\(|begin="[^"]*\.[a-z]/i.test(svg))) {
+    warnings.push("动效 SVG 含公众号会剥离的脚本、样式表、id 或引用");
+  }
+  if (isOn("headerBanner") && mynoStyle.BRAND_PLACEHOLDER && structure?.headerBanner?.brand === mynoStyle.BRAND_PLACEHOLDER) {
+    warnings.push(`headerBanner.brand 仍是套装示例「${mynoStyle.BRAND_PLACEHOLDER}」，发布前请改成真实名称`);
+  }
+  const svgBytes = bytes(svgs);
+  if (svgBytes > MOTION_SIZE_HINT_BYTES) {
+    const largest = sizes.sort((a, b) => b.bytes - a.bytes)[0]!;
+    warnings.push(`动效共 ${(svgBytes / 1024).toFixed(1)} KB，建议控制在 45 KB 内；占用最多的是${largest.name}（${largest.count} 个，${(largest.bytes / 1024).toFixed(1)} KB），可减少数量或换更轻的风格`);
+  }
+  return { ...counts, svgBytes, warnings };
 }
 
 const ALLOWED_STYLE_SET = new Set<string>(WECHAT_ALLOWED_STYLE_PROPERTIES);
@@ -55,6 +131,7 @@ export function buildWechatExportDiagnostics(input: {
   html: string;
   semanticHtml?: string;
   customCssText?: string;
+  structure?: DeclaredMotion;
 }): WechatExportDiagnostics {
   const imgTags = [...input.html.matchAll(/<img\b[^>]*>/gi)];
   const imageCount = imgTags.length;
@@ -73,11 +150,13 @@ export function buildWechatExportDiagnostics(input: {
   const plainText = input.html
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
+    .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, "")
     .replace(/<[^>]+>/g, "")
     .replace(/&nbsp;/gi, " ")
     .replace(/\s+/g, " ")
     .trim();
 
+  const motion = buildMotionDiagnostics(input.html, input.structure);
   return {
     engine: input.engine,
     strippedCssWarnings: collectStrippedCssWarnings(input.customCssText ?? ""),
@@ -85,6 +164,7 @@ export function buildWechatExportDiagnostics(input: {
     headingCount,
     externalImageCount,
     charCount: plainText.length,
+    ...(motion ? { motion } : {}),
   };
 }
 
@@ -264,6 +344,7 @@ ${CSS_DEMO}
           engine: effectiveEngine,
           html: result.html,
           semanticHtml,
+          structure: resolveWechatArticleTheme(account, wxAccount?.theme, loadedArticleTheme).structure,
           customCssText: [
             loadedArticleTheme?.css ?? "",
             customCss ? readFileSync(customCss, "utf-8") : "",

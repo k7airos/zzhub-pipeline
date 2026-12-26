@@ -106,6 +106,24 @@ describe("wechat-preview studio server APIs", () => {
     expect(saved.wx.accounts.default.theme.syntaxPresets).toEqual({});
   });
 
+  test("saves motion components and removes the ones sent as null", async () => {
+    const save = async (structure: object) => {
+      const res = await fetch(`${server.url}/api/studio/save-config`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ account: "default", structure }),
+      });
+      return { status: res.status, structure: JSON.parse(readFileSync(testConfigPath, "utf8")).wx.accounts.default.theme.structure };
+    };
+    const motionDivider = { variant: "wave-dots", label: "继续" };
+    const saved = await save({ headingLabel: "", motionDivider, quoteMotion: { variant: "spark" } });
+    expect(saved.status).toBe(200);
+    expect(saved.structure).toMatchObject({ motionDivider, quoteMotion: { variant: "spark" } });
+    const removed = await save({ quoteMotion: null });
+    expect(removed.structure.motionDivider).toEqual(motionDivider);
+    expect("quoteMotion" in removed.structure).toBe(false);
+    expect((await save({ motionDivider: { variant: "star" } })).status).toBe(400);
+    expect("motionDivider" in (await save({ motionDivider: null })).structure).toBe(false);
+  });
+
   test("rejects malformed settings and cross-origin writes without changing files", async () => {
     const before = readFileSync(testConfigPath, "utf8");
     for (const payload of [null, [], { editorVars: { "--brand": 42 } }, { structure: { numberedHeadings: "yes" } }, { account: "../../outside" }]) {

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { z } from "zod";
-import { WechatStructureOverridesSchema } from "./schema/config";
+import { MotionStructureSchema, WechatStructureOverridesSchema } from "./schema/config";
 
 /** 模板只包含声明、CSS 与素材，不执行客户包中的脚本。 */
 export const ArticleThemeSchema = z.object({
@@ -29,6 +29,10 @@ export const ArticleThemeSchema = z.object({
     headerImage: z.string().nullable().default(null),
     headerImageUrl: z.string().max(6_990_550).regex(/^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/).nullable().optional(),
     calloutPresets: WechatStructureOverridesSchema.shape.calloutPresets,
+    ...MotionStructureSchema.shape,
+  }).refine((structure) => !structure.headingBadge || structure.headingBadge.enabled === false || structure.numberedHeadings, {
+    path: ["headingBadge"],
+    message: "headingBadge 需要同时设置 numberedHeadings: true",
   }).default({ numberedHeadings: false, headingLabel: "", quoteLabel: "", headerImage: null }),
 }).strict();
 

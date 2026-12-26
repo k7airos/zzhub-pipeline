@@ -424,7 +424,7 @@ Both renderer entries also accept `{ "module": "package-or-path", "options": {} 
 The pipeline passes each renderer's own options to `doctor(options)` and
 `render(input, options)`; the plugin defines and validates its options.
 String entries remain supported, and `null` selects the built-in renderer.
-Pipeline 0.25.0 uses `@akairos/myno@0.4.8` directly for its built-in markdown
+Pipeline 0.27.0 uses `@akairos/myno@0.5.0` directly for its built-in markdown
 renderer (`@akairos/myno/adapter`) and shared CSS/theme presets
 (`@akairos/myno/style-config`); no local Vite bundle build is needed.
 The browser entry and Studio assets stay in the myno package, without a
@@ -498,9 +498,9 @@ Edit CSS/renderer/Studio only in `@akairos/myno`; do not fork rules into this re
 
 ```json
 {
-  "@akairos/myno": "0.4.8",
+  "@akairos/myno": "0.5.0",
   "@akairos/milkdown-article-plugins": "^0.1.8",
-  "@akairos/typeset-studio": "0.5.1"
+  "@akairos/typeset-studio": "0.5.3"
 }
 ```
 

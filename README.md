@@ -194,7 +194,7 @@ Pipeline 在创建和更新草稿时读取封面图真实尺寸，默认裁切�
 
 ### myno 排版插件
 
-Pipeline 0.25.0 默认直接复用 `@akairos/myno@0.4.8`（`@akairos/myno/adapter` 与 `@akairos/myno/style-config`）提供内置正文导出与 Studio 工作台，无需本地构建 Vite bundle。如需显式覆盖为外部或自定义插件，可在配置中指定：
+Pipeline 0.27.0 默认直接复用 `@akairos/myno@0.5.0`（`@akairos/myno/adapter` 与 `@akairos/myno/style-config`）提供内置正文导出与 Studio 工作台，无需本地构建 Vite bundle。如需显式覆盖为外部或自定义插件，可在配置中指定：
 
 ```json
 {
@@ -238,7 +238,7 @@ Studio 模板与 pipeline 配置分开保存：`data/templates/*.json` 保存模
 
 固定素材的 `templateAssetKey` 是模板内的替换标识，图片来源仍是 `images[].src`。支持可访问的 HTTP/HTTPS URL、本地文件及 `/uploads/...` 引用。使用 `/uploads/...` 时应连同 `uploads/` 目录原文件名一起同步；绝对路径应改为服务器可用路径，或把素材上传到 COS/CDN 后使用稳定 HTTPS URL。编辑器预览远程图片还需要图片服务允许跨域读取。
 
-**版本基线：** Pipeline `0.25.0` 固定 Typeset Studio `0.5.1`、myno `0.4.8` 和 `@akairos/milkdown-article-plugins@^0.1.8`；模板与素材不打进 npm 包，服务器通过运行时配置包提供。源码适配器路径仅用于本地联调，Worker 使用 npm 入口。
+**版本基线：** Pipeline `0.27.0` 固定 Typeset Studio `0.5.3`、myno `0.5.0` 和 `@akairos/milkdown-article-plugins@^0.1.8`；模板与素材不打进 npm 包，服务器通过运行时配置包提供。源码适配器路径仅用于本地联调，Worker 使用 npm 入口。
 
 ### 生成 Worker 运行时配置包
 

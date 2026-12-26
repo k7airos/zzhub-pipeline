@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": 1,
+  "id": "article-motion",
+  "name": "动效组件示例",
+  "version": "1.1.0",
+  "description": "五个动效组件的完整写法",
+  "editorVars": {
+    "--brand": "#1f6f4a",
+    "--text": "#1f2320"
+  },
+  "exportTheme": {
+    "bodyColor": "#1f2320",
+    "h2Color": "#154c33",
+    "primaryColor": "#1f6f4a",
+    "blockquoteBorderColor": "#3d8e64",
+    "dividerColor": "#e1ebe5",
+    "footerText": ""
+  },
+  "syntaxPresets": {
+    "h2": "plain"
+  },
+  "structure": {
+    "numberedHeadings": true,
+    "quoteLabel": "说明",
+    "headerBanner": {
+      "variant": "terminal",
+      "brand": "示例公众号",
+      "subtitle": "工具实测笔记",
+      "slogans": [
+        "把工具用到底",
+        "踩过的坑都写下来",
+        "代码和结论一起给"
+      ],
+      "sloganMotion": "auto",
+      "icon": "terminal",
+      "clickReveal": {
+        "header": "谢谢点开",
+        "text": "继续往下读，有干货",
+        "durationSeconds": 2.75
+      }
+    },
+    "headingBadge": {
+      "shape": "square",
+      "motion": "roll",
+      "clickMotion": "shake",
+      "decoration": "equalizer"
+    },
+    "motionDivider": {
+      "variant": "boost-bar",
+      "label": "点我加速",
+      "boostLabel": "全速前进"
+    },
+    "quoteMotion": {
+      "variant": "scan-bar"
+    },
+    "easterEgg": {
+      "trigger": "double-click",
+      "icon": "terminal",
+      "transition": "glitch-slice",
+      "prompt": "双击这里，有彩蛋",
+      "label": "示例公众号",
+      "cards": [
+        {
+          "label": "本次阅读",
+          "text": "你读完了全文，用时刚刚好"
+        },
+        {
+          "label": "冷知识",
+          "text": "这条彩蛋没有用到一行脚本"
+        },
+        {
+          "label": "再翻一张",
+          "text": "停手五秒，它会自己合上"
+        },
+        {
+          "text": "谢谢你翻到最后，下次见"
+        }
+      ],
+      "resetSeconds": 5,
+      "doubleClickSeconds": 0.5
+    }
+  },
+  "css": ""
+}

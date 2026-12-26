@@ -30,7 +30,7 @@
   },
   "dependencies": {
     "@akairos/milkdown-article-plugins": "^0.1.8",
-    "@akairos/myno": "0.4.8",
+    "@akairos/myno": "0.5.0",
     "@akairos/typeset-studio": "0.5.3",
     "@chenglou/pretext": "0.0.8",
     "@happy-dom/global-registrator": "21.0.3",

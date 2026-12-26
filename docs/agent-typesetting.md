@@ -1,6 +1,6 @@
 # Agent 正文与封面排版指南
 
-本文面向开发者与 Coding Agent（基线：Pipeline `0.25.0`、`@akairos/myno@0.4.8`、`@akairos/typeset-studio@0.5.1`），说明如何通过命令行以**零浏览器依赖、可机读、可校验**的方式完成微信公众号文章排版与封面/贴图设计，而不必手动拼装未校验的 JSON 或依赖桌面 GUI。
+本文面向开发者与 Coding Agent（基线：Pipeline `0.27.0`、`@akairos/myno@0.5.0`、`@akairos/typeset-studio@0.5.3`），说明如何通过命令行以**零浏览器依赖、可机读、可校验**的方式完成微信公众号文章排版与封面/贴图设计，而不必手动拼装未校验的 JSON 或依赖桌面 GUI。
 
 > 官方 Agent Skills 已收录于 [`kairos-skills`](https://github.com/k7airos/kairos-skills)：正文样式设计使用 **`zzhub-article-design`**，封面与贴图设计使用 **`zzhub-typeset-design`**。
 

@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": 1,
+  "id": "motion-playful-egg",
+  "name": "动效套装示例 playful-egg",
+  "version": "1.0.0",
+  "description": "胶囊编号、波浪圆点和单击开合的小猫彩蛋，适合轻松话题",
+  "stylesheet": "article.css",
+  "sample": "example.md",
+  "preview": "preview.html",
+  "license": "LICENSE.txt",
+  "assets": [],
+  "editorVars": {
+    "--background": "0 0% 100%",
+    "--foreground": "240 10% 3.9%",
+    "--card": "0 0% 100%",
+    "--card-foreground": "240 10% 3.9%",
+    "--muted": "210 14% 96%",
+    "--muted-foreground": "215 8% 42%",
+    "--primary-foreground": "0 0% 100%",
+    "--border": "220 10% 86%",
+    "--primary": "220 9% 10%",
+    "--ring": "220 9% 10%",
+    "--accent": "210 14% 96%",
+    "--accent-foreground": "220 9% 10%",
+    "--brand": "#1f6f4a",
+    "--brand-soft": "#ca6093",
+    "--brand-bg": "rgba(31, 111, 74, 0.08)",
+    "--brand-bg-deep": "rgba(31, 111, 74, 0.12)",
+    "--text": "#1f2320",
+    "--text-soft": "#6f696b",
+    "--text-mid": "#4d484a",
+    "--divider": "#e1ebe5",
+    "--bg-page": "#ffffff",
+    "--bg-warm": "#faf7f8"
+  },
+  "exportTheme": {
+    "containerStyle": "max-width: 100%; margin: 0; padding: 10px 4px 30px; background: #ffffff; box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Source Han Sans SC', sans-serif; font-size: 16px; color: #292526; overflow-wrap: break-word; word-break: break-word; line-height: 1.84; letter-spacing: 0.012em; -webkit-text-size-adjust: 100%; text-size-adjust: 100%",
+    "footerText": "",
+    "footerStyle": "margin-top: 32px; text-align: center; font-size: 12px; line-height: 1.6; letter-spacing: 0.08em; color: #716a6d",
+    "fontFamily": "-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Source Han Sans SC', sans-serif",
+    "bodyColor": "#1f2320",
+    "mutedColor": "#6f696b",
+    "h2Color": "#154c33",
+    "h3Color": "#2e7d58",
+    "primaryColor": "#1f6f4a",
+    "dividerColor": "#e1ebe5",
+    "blockquoteBorderColor": "#3d8e64",
+    "bodyLineHeight": "1.84",
+    "bodyLetterSpacing": "0.012em",
+    "bodyFontSize": "16px",
+    "bodyParagraphSpacing": "1.18em"
+  },
+  "css": "",
+  "syntaxPresets": {
+    "h2": "contrast-green",
+    "h3": "left-bar"
+  },
+  "structure": {
+    "numberedHeadings": true,
+    "headingLabel": "",
+    "quoteLabel": "",
+    "headerImage": null,
+    "headingBadge": {
+      "shape": "pill",
+      "motion": "float",
+      "clickMotion": "bounce",
+      "decoration": "spark"
+    },
+    "motionDivider": {
+      "variant": "wave-dots"
+    },
+    "easterEgg": {
+      "trigger": "single-click",
+      "icon": "cat",
+      "prompt": "点一下，看看小猫",
+      "cards": [
+        {
+          "label": "小猫说",
+          "text": "谢谢你一路读到这里"
+        },
+        {
+          "label": "今日小事",
+          "text": "记得喝水，也记得早点休息"
+        },
+        {
+          "text": "喜欢的话，下次再来玩"
+        }
+      ],
+      "resetSeconds": 6,
+      "transition": "split-door"
+    }
+  }
+}

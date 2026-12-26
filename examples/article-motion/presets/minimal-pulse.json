@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": 1,
+  "id": "motion-minimal-pulse",
+  "name": "动效套装示例 minimal-pulse",
+  "version": "1.0.0",
+  "description": "细状态栏与流光细线，体积小，适合日常更新",
+  "stylesheet": "article.css",
+  "sample": "example.md",
+  "preview": "preview.html",
+  "license": "LICENSE.txt",
+  "assets": [],
+  "editorVars": {
+    "--background": "0 0% 100%",
+    "--foreground": "240 10% 3.9%",
+    "--card": "0 0% 100%",
+    "--card-foreground": "240 10% 3.9%",
+    "--muted": "210 14% 96%",
+    "--muted-foreground": "215 8% 42%",
+    "--primary-foreground": "0 0% 100%",
+    "--border": "220 10% 86%",
+    "--primary": "220 9% 10%",
+    "--ring": "220 9% 10%",
+    "--accent": "210 14% 96%",
+    "--accent-foreground": "220 9% 10%",
+    "--brand": "#6366f1",
+    "--brand-soft": "#ca6093",
+    "--brand-bg": "rgba(99, 102, 241, 0.08)",
+    "--brand-bg-deep": "rgba(99, 102, 241, 0.12)",
+    "--text": "#1e1b4b",
+    "--text-soft": "#6f696b",
+    "--text-mid": "#4d484a",
+    "--divider": "#e0e7ff",
+    "--bg-page": "#ffffff",
+    "--bg-warm": "#faf7f8"
+  },
+  "exportTheme": {
+    "containerStyle": "max-width: 100%; margin: 0; padding: 10px 4px 30px; background: #ffffff; box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Source Han Sans SC', sans-serif; font-size: 16px; color: #292526; overflow-wrap: break-word; word-break: break-word; line-height: 1.84; letter-spacing: 0.012em; -webkit-text-size-adjust: 100%; text-size-adjust: 100%",
+    "footerText": "",
+    "footerStyle": "margin-top: 32px; text-align: center; font-size: 12px; line-height: 1.6; letter-spacing: 0.08em; color: #716a6d",
+    "fontFamily": "-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Source Han Sans SC', sans-serif",
+    "bodyColor": "#1e1b4b",
+    "mutedColor": "#6f696b",
+    "h2Color": "#0f0e26",
+    "h3Color": "#4338ca",
+    "primaryColor": "#6366f1",
+    "dividerColor": "#e0e7ff",
+    "blockquoteBorderColor": "#a5b4fc",
+    "bodyLineHeight": "1.82",
+    "bodyLetterSpacing": "0.012em",
+    "bodyFontSize": "16px",
+    "bodyParagraphSpacing": "1.2em"
+  },
+  "css": "",
+  "syntaxPresets": {
+    "h2": "gradient-pill",
+    "h3": "badge"
+  },
+  "structure": {
+    "numberedHeadings": true,
+    "headingLabel": "",
+    "quoteLabel": "",
+    "headerImage": null,
+    "headerBanner": {
+      "variant": "minimal-ticker",
+      "brand": "示例公众号",
+      "slogans": [
+        "今天的更新",
+        "几分钟读完"
+      ],
+      "icon": "pulse"
+    },
+    "headingBadge": {
+      "shape": "circle",
+      "motion": "none",
+      "clickMotion": "pop",
+      "decoration": "none"
+    },
+    "motionDivider": {
+      "variant": "pulse-rail"
+    },
+    "quoteMotion": {
+      "variant": "pulse-dot"
+    }
+  }
+}
