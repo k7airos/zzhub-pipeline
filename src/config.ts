@@ -26,6 +26,8 @@ export type {
   PipelineServiceConfig,
   PipelineCommandConfig,
   CosConfig,
+  R2Config,
+  ImageUploadProvider,
   PluginsConfig,
   ImgxConfig,
   PipelineConfig,
@@ -176,6 +178,15 @@ export function normalizeConfig(value: unknown, legacyValue?: unknown): Pipeline
     ...(isPlainObject(source.cos) ? source.cos : {}),
   };
 
+  // Merge optional r2 config when present in either source or legacy
+  const hasR2 = isPlainObject(legacy.r2) || isPlainObject(source.r2);
+  const mergedR2 = hasR2
+    ? {
+        ...(isPlainObject(legacy.r2) ? legacy.r2 : {}),
+        ...(isPlainObject(source.r2) ? source.r2 : {}),
+      }
+    : undefined;
+
   // Merge plugins: source wins, legacy fills gaps
   const mergedPlugins = {
     ...(isPlainObject(legacy.plugins) ? legacy.plugins : {}),
@@ -195,6 +206,7 @@ export function normalizeConfig(value: unknown, legacyValue?: unknown): Pipeline
     commands: mergedCommands,
     wx: mergedWx,
     cos: mergedCos,
+    ...(mergedR2 ? { r2: mergedR2 } : {}),
     plugins: mergedPlugins,
     imgx: mergedImgx,
     render: mergeCoverSettings(legacy.render ?? {}, source.render ?? {}),
@@ -370,6 +382,9 @@ export function redactConfig(config: PipelineConfig): PipelineConfig {
   }
   next.services.zotepadToken = redactSecret(next.services.zotepadToken);
   next.cos.pat = redactSecret(next.cos.pat);
+  if (next.r2) {
+    next.r2.pat = redactSecret(next.r2.pat);
+  }
   return next;
 }
 

@@ -201,13 +201,22 @@ const PipelineCommandConfigSchema = withObjectDefault(
   }),
 );
 
+export const ImageUploadProviderSchema = z.enum(["r2", "cos"]);
+
 const CosConfigSchema = withObjectDefault(
   z.object({
     pat: z.string().default(""),
     baseUrl: nullableTrimmedString,
     publicBaseUrl: trimmedNonEmptyString(""),
+    provider: ImageUploadProviderSchema.optional(),
   }),
 );
+
+const R2ConfigSchema = z.object({
+  pat: z.string().default(""),
+  baseUrl: nullableTrimmedString,
+  publicBaseUrl: trimmedNonEmptyString(""),
+});
 
 /** 插件入口兼容旧字符串，专属参数由插件解释。 */
 const RendererPluginConfigSchema = z.union([
@@ -252,6 +261,7 @@ export const PipelineConfigSchema = z.object({
   commands: PipelineCommandConfigSchema,
   wx: WxConfigSchema,
   cos: CosConfigSchema,
+  r2: R2ConfigSchema.optional(),
   plugins: PluginsConfigSchema,
   imgx: ImgxConfigSchema,
   render: RenderConfigSchema.prefault({}),
@@ -267,6 +277,8 @@ export type PipelinePathConfig = z.infer<typeof PipelinePathConfigSchema>;
 export type PipelineServiceConfig = z.infer<typeof PipelineServiceConfigSchema>;
 export type PipelineCommandConfig = z.infer<typeof PipelineCommandConfigSchema>;
 export type CosConfig = z.infer<typeof CosConfigSchema>;
+export type R2Config = z.infer<typeof R2ConfigSchema>;
+export type ImageUploadProvider = z.infer<typeof ImageUploadProviderSchema>;
 export type PluginsConfig = z.infer<typeof PluginsConfigSchema>;
 export type ImgxConfig = z.infer<typeof ImgxConfigSchema>;
 export type WechatExportThemeOverrides = z.infer<typeof WechatExportThemeOverridesSchema>;

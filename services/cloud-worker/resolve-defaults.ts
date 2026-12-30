@@ -47,4 +47,5 @@ const cover = input.coverSnapshot ? null : resolveArticleCoverConfig({
 // 凭据由账号连接按修订注入，默认配置与完整快照均不复制秘密。
 config.wx.accounts = Object.fromEntries(Object.entries(config.wx.accounts).map(([key, value]) => [key, { ...value, appId: "", appSecret: "", pat: "", customCss: null, articleTheme: null }]));
 config.cos.pat = "";
+if (config.r2) config.r2.pat = "";
 console.log(JSON.stringify({ config, article: standalone, cover }));

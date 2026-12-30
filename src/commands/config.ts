@@ -102,6 +102,9 @@ Examples:
         accounts: mergedAccounts,
       },
       cos: { ...config.cos, ...(isPlainObject(importedObj.cos) ? importedObj.cos : {}) },
+      ...(config.r2 || isPlainObject(importedObj.r2)
+        ? { r2: { ...(config.r2 ?? {}), ...(isPlainObject(importedObj.r2) ? importedObj.r2 : {}) } }
+        : {}),
       plugins: {
         ...config.plugins,
         ...(isPlainObject(importedObj.plugins) ? importedObj.plugins : {}),

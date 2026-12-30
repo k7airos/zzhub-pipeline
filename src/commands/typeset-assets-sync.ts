@@ -5,7 +5,7 @@ import { imageSize } from "image-size";
 import { parseArgs, optionalArg, flagArg } from "../args";
 import { loadConfig, resolveConfigRelativePath } from "../config";
 import { printHelp, printResult } from "../output";
-import { uploadFileToCos } from "../providers/cos";
+import { resolveImageUploadConfig, uploadFileToCos } from "../providers/cos";
 import { parseStudioTemplate, prepareMarkdownRuntime, readRuntimeSource, runtimeFileNames, sha256, templateImages, validateStudioDefaults, writeRuntimePackage } from "../runtime-package";
 
 type Upload = typeof uploadFileToCos;
@@ -138,12 +138,14 @@ export function createTypesetAssetsSyncCommand(dependencies: { upload?: Upload; 
     await checkOutput(output, dataDir, pending.flatMap(item => item.path ? [item.path] : []));
     const summary = { data_dir: dataDir, output_dir: output, templates: files, assets: pending.map(({ bytes, ...item }) => ({ ...item, bytes: bytes.length })) };
     if (flagArg(parsed, "dry-run")) { printResult({ ...summary, dry_run: true }); return; }
-    if (pending.length && (!config.cos.pat || !config.cos.publicBaseUrl)) throw new Error("请配置 cos.pat 和 cos.publicBaseUrl");
+    const uploadConfig = resolveImageUploadConfig(config);
+    if (pending.length && !uploadConfig.pat) throw new Error("请配置 r2.pat 或 cos.pat");
+    if (pending.length && uploadConfig.provider === "cos" && !uploadConfig.publicBaseUrl) throw new Error("请配置 cos.publicBaseUrl");
     const verify = dependencies.verifyUrl || verifyAssetUrl;
     for (const url of remote) await verify(url);
     const recordPath = join(dataDir, "asset-sync", "uploads.json");
     const records: Record<string, SyncRecord> = JSON.parse(await readFile(recordPath, "utf8").catch(error => { if (error.code === "ENOENT") return "{}"; throw error; }));
-    const target = sha256(`${config.cos.baseUrl || config.wx.baseUrl}\n${config.cos.publicBaseUrl}`);
+    const target = sha256(`${uploadConfig.provider}\n${uploadConfig.baseUrl}\n${uploadConfig.publicBaseUrl}`);
     const temporary = await mkdtemp(join(tmpdir(), "zzp-template-assets-"));
     let stage = "";
     const synced: Array<{ template: string; hash: string; url: string; reused: boolean }> = [];
@@ -157,7 +159,7 @@ export function createTypesetAssetsSyncCommand(dependencies: { upload?: Upload; 
         if (!result) {
           const localPath = join(temporary, `${hash}${item.extension}`);
           await writeFile(localPath, item.bytes);
-          result = { ...(await (dependencies.upload || uploadFileToCos)({ localPath, folder: "typeset-studio/assets", baseUrl: config.cos.baseUrl || config.wx.baseUrl, cosPat: config.cos.pat, publicBaseUrl: config.cos.publicBaseUrl })), hash };
+          result = { ...(await (dependencies.upload || uploadFileToCos)({ localPath, folder: "typeset-studio/assets", baseUrl: uploadConfig.baseUrl, cosPat: uploadConfig.pat, publicBaseUrl: uploadConfig.publicBaseUrl, ...(uploadConfig.provider === "cos" ? { provider: "cos" } : {}) })), hash };
         }
         if (!verified.has(result.url)) { await verify(result.url); verified.add(result.url); }
         records[key] = { hash, key: result.key, url: result.url };

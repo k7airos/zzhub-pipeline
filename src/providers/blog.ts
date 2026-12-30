@@ -6,7 +6,7 @@ import { spawnSync } from "../spawn";
 import { reportProgress } from "../monitor/recorder";
 import { PublishResult, WorkflowState } from "../state";
 import { stripFrontmatter } from "../text";
-import { uploadFileToCos } from "./cos";
+import { DEFAULT_R2_PUBLIC_BASE_URL, resolveImageUploadConfig, uploadFileToCos } from "./cos";
 
 interface BlogPublishContext {
   state: WorkflowState;
@@ -99,28 +99,31 @@ async function uploadBlogImages(
     return { content, uploadedCount: 0 };
   }
 
-  const cosPat = config.cos.pat;
+  const uploadConfig = resolveImageUploadConfig(config);
+  const cosPat = uploadConfig.pat;
   if (!cosPat && !dryRun) {
-    throw new Error("No COS PAT configured. Set cos.pat in config.");
+    throw new Error("No image upload PAT configured. Set r2.pat or cos.pat in config.");
   }
 
   const folder = `blog/${slug}`;
   const urlMap = new Map<string, string>();
+  const previewBase = (uploadConfig.publicBaseUrl || DEFAULT_R2_PUBLIC_BASE_URL).replace(/\/+$/, "");
 
   for (const [rawPath, absPath] of pathMap) {
     const filename = absPath.split("/").pop()!;
     if (dryRun) {
-      console.error(`[dry-run] COS upload: ${absPath} -> ${folder}/${filename}`);
-      urlMap.set(rawPath, `${config.cos.publicBaseUrl}/${folder}/${filename}`);
+      console.error(`[dry-run] Image upload (${uploadConfig.provider}): ${absPath} -> ${folder}/${filename}`);
+      urlMap.set(rawPath, `${previewBase}/${folder}/${filename}`);
       continue;
     }
 
     const result = await uploadFileToCos({
       localPath: absPath,
       folder,
-      baseUrl: config.cos.baseUrl || config.wx.baseUrl,
+      baseUrl: uploadConfig.baseUrl,
       cosPat,
-      publicBaseUrl: config.cos.publicBaseUrl,
+      publicBaseUrl: uploadConfig.publicBaseUrl,
+      ...(uploadConfig.provider === "cos" ? { provider: "cos" } : {}),
     });
     urlMap.set(rawPath, result.url);
   }
